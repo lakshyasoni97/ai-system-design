@@ -51,6 +51,8 @@ fun parseMarkdownBlocks(markdown: String): List<MarkdownBlock> {
       val code = codeLines.joinToString("\n")
       if (lang == "mermaid") {
         blocks += MarkdownBlock.MermaidBlock(code)
+      } else if (lang == "calculator" || lang == "quiz-check") {
+        // Rendered via dedicated SectionBlock handlers; skip raw fallback code fence
       } else {
         blocks += MarkdownBlock.CodeBlock(lang, code)
       }

@@ -191,9 +191,10 @@ fun MainNavigation(vm: AppViewModel) {
             val itemHighlights = remember(studyState.highlights, key.itemId) {
               studyState.highlights.filter { it.sourceId == key.itemId }
             }
-            val quizCount = remember(key.itemId, catalog) {
-              catalog.quizzes.count { it.sourceId == key.itemId }
+            val itemQuizzes = remember(key.itemId, catalog) {
+              catalog.quizzes.filter { it.sourceId == key.itemId }
             }
+            val quizCount = itemQuizzes.size
             val initialScroll = remember(key.itemId) { vm.getArticleScroll(key.itemId) }
 
             ReaderScreen(
@@ -206,6 +207,8 @@ fun MainNavigation(vm: AppViewModel) {
               scratchpadNote = studyState.scratchpadNotes[key.itemId].orEmpty(),
               highlights = itemHighlights,
               resources = resources,
+              quizzes = itemQuizzes,
+              quizResults = studyState.quizResults,
               quizCount = quizCount,
               initialScrollIndex = initialScroll,
               ttsState = ttsState,
@@ -226,6 +229,7 @@ fun MainNavigation(vm: AppViewModel) {
               },
               onToggleCompleted = { vm.toggleCompleted(key.itemId) },
               onSaveScratchpad = { note -> vm.updateScratchpad(key.itemId, note) },
+              onRecordQuizAnswer = vm::recordQuizAnswer,
               onAddHighlight = { quote, color, note ->
                 vm.addHighlight(
                   sourceType = key.itemType,

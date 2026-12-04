@@ -2,12 +2,21 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, Clock, Cpu } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Cpu,
+  Maximize2,
+} from "lucide-react";
 import MarkdownArticle, { TocQuickJump } from "./MarkdownArticle";
 import ReadingList, { ReadingItem } from "./ReadingList";
 import StudyScratchpad from "./StudyScratchpad";
 import ScenarioQuiz, { QuizQuestion } from "./ScenarioQuiz";
 import AudioOverviewPlayer, { AudioOverviewMeta } from "./AudioOverviewPlayer";
+import { useFocusMode } from "./FocusModeContext";
 import audioData from "@/data/audio.json";
 import { useProgress } from "./ProgressProvider";
 import fundamentalsData from "@/data/fundamentals.json";
@@ -46,11 +55,23 @@ export default function FundamentalsStudyClient({
 }) {
   const { isDone: checkDone, toggle } = useFundamentalsDone();
   const { scratchpadNotes, getHighlightsForSource, quizResults } = useProgress();
+  const { isFocusMode, toggleFocusMode } = useFocusMode();
   const isDone = checkDone(topic.id);
   const topicAudio = (audioData as Record<string, AudioOverviewMeta>)[topic.id];
 
   const topicHighlights = getHighlightsForSource(topic.id);
   const personalNote = scratchpadNotes[topic.id] || "";
+
+  const hasInlineQuiz = useMemo(() => /```quiz-check/.test(content), [content]);
+  const footerQuizzes = useMemo(() => {
+    if (!hasInlineQuiz) return quizzes;
+    const fastTrack = quizzes.filter((q) => q.tier === "fast-track");
+    const inlineIds = new Set(
+      (fastTrack.length > 0 ? fastTrack : quizzes).slice(0, 2).map((q) => q.id)
+    );
+    return quizzes.filter((q) => !inlineIds.has(q.id));
+  }, [hasInlineQuiz, quizzes]);
+
   const quizAnsweredCount = useMemo(
     () => quizzes.filter((q) => Boolean(quizResults[q.id])).length,
     [quizzes, quizResults]
@@ -80,10 +101,10 @@ export default function FundamentalsStudyClient({
       dot: Boolean(personalNote.trim()),
       tone: "amber",
     });
-    if (quizzes.length > 0) {
+    if (footerQuizzes.length > 0) {
       jumps.push({
         id: "topic-quiz",
-        label: "Scenario Quiz",
+        label: hasInlineQuiz ? "Deep-Dive Check" : "Scenario Quiz",
         badge:
           quizAnsweredCount > 0
             ? `${quizCorrectCount}/${quizzes.length}`
@@ -95,6 +116,8 @@ export default function FundamentalsStudyClient({
   }, [
     topicHighlights.length,
     personalNote,
+    footerQuizzes.length,
+    hasInlineQuiz,
     quizzes.length,
     quizAnsweredCount,
     quizCorrectCount,
@@ -102,41 +125,94 @@ export default function FundamentalsStudyClient({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 md:p-8 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/fundamentals"
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground hover:text-foreground"
-            >
-              Module 0 / Topic {topic.number} of {fundamentalsData.topics.length}
-            </Link>
-            <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground">
-              <Clock className="h-3.5 w-3.5 text-primary" />
-              {topic.readTime}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary">
-              <Cpu className="h-3.5 w-3.5" />
-              {topic.aiTieIn}
-            </span>
+      {isFocusMode ? (
+        <div className="mx-auto max-w-6xl lg:flex lg:items-start lg:gap-10">
+          <div className="hidden lg:block w-60 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="max-w-[68ch] mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-mono text-xs text-muted-foreground">
+                  Module 0 · Topic {topic.number}
+                </div>
+                <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                  {topic.title}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggle}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                  isDone
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {isDone ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Circle className="h-3.5 w-3.5" />
+                )}
+                <span>{isDone ? "Completed" : "Mark Done"}</span>
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleToggle}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition-all cursor-pointer ${
-              isDone
-                ? "border-primary/50 bg-primary/20 text-primary"
-                : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-            }`}
-          >
-            {isDone ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
-            {isDone ? "Completed" : "Mark as Completed"}
-          </button>
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{topic.title}</h1>
-      </div>
+      ) : (
+        <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 md:p-8 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/fundamentals"
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground hover:text-foreground"
+              >
+                Module 0 / Topic {topic.number} of {fundamentalsData.topics.length}
+              </Link>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5 text-primary" />
+                {topic.readTime}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary">
+                <Cpu className="h-3.5 w-3.5" />
+                {topic.aiTieIn}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFocusMode}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
+                title="Enter distraction-free Focus Mode (Shortcut: F)"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-primary" />
+                <span>Focus Mode</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggle}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                  isDone
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                }`}
+              >
+                {isDone ? (
+                  <CheckCircle2 className="h-4 w-4" />
+                ) : (
+                  <Circle className="h-4 w-4" />
+                )}
+                {isDone ? "Completed" : "Mark as Completed"}
+              </button>
+            </div>
+          </div>
+          <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {topic.title}
+          </h1>
+        </div>
+      )}
 
-      {topicAudio && <AudioOverviewPlayer conceptId={topic.id} audio={topicAudio} />}
+      {!isFocusMode && topicAudio && (
+        <AudioOverviewPlayer conceptId={topic.id} audio={topicAudio} />
+      )}
 
       <MarkdownArticle
         content={content}
@@ -144,15 +220,17 @@ export default function FundamentalsStudyClient({
         sourceType="fundamental"
         sourceId={topic.id}
         sourceTitle={`Topic ${topic.number}: ${topic.title}`}
+        articleTitle={topic.title}
         href={`/fundamentals/${topic.id}`}
         showToc
         tocQuickJumps={quickJumps}
+        quizzes={quizzes}
         footerContent={
           <div className="space-y-6 pt-2">
-            {quizzes.length > 0 && (
+            {!isFocusMode && footerQuizzes.length > 0 && (
               <div id="topic-quiz" className="scroll-mt-24">
                 <ScenarioQuiz
-                  questions={quizzes}
+                  questions={footerQuizzes}
                   sourceTitle={topic.title}
                   sourceId={topic.id}
                   isTopicCompleted={isDone}
@@ -160,15 +238,17 @@ export default function FundamentalsStudyClient({
                 />
               </div>
             )}
-            <ReadingList items={reading} />
-            <StudyScratchpad
-              sourceId={topic.id}
-              sourceTitle={`Topic ${topic.number}: ${topic.title}`}
-              placeholder="Jot down core distributed systems invariants, CAP/PACELC trade-offs, or AI tie-ins for this topic..."
-              collapsibleWhenEmpty
-            />
+            {!isFocusMode && <ReadingList items={reading} />}
+            {!isFocusMode && (
+              <StudyScratchpad
+                sourceId={topic.id}
+                sourceTitle={`Topic ${topic.number}: ${topic.title}`}
+                placeholder="Jot down core distributed systems invariants, CAP/PACELC trade-offs, or AI tie-ins for this topic..."
+                collapsibleWhenEmpty
+              />
+            )}
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {prev ? (
                 <Link
                   href={`/fundamentals/${prev.id}`}

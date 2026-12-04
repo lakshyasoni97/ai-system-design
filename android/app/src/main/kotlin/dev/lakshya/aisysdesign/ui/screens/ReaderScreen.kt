@@ -5,12 +5,13 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,12 +19,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -31,6 +35,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Stop
@@ -39,6 +45,9 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,32 +75,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lakshya.aisysdesign.data.ParsedArticle
 import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
 import dev.lakshya.aisysdesign.data.StudyTabId
 import dev.lakshya.aisysdesign.data.TtsUiState
+import dev.lakshya.aisysdesign.data.model.QuizAttempt
+import dev.lakshya.aisysdesign.data.model.QuizQuestion
 import dev.lakshya.aisysdesign.data.model.StudyResource
 import dev.lakshya.aisysdesign.data.model.TextHighlight
+import dev.lakshya.aisysdesign.ui.components.ArticleCalculatorCard
 import dev.lakshya.aisysdesign.ui.components.ClozeState
 import dev.lakshya.aisysdesign.ui.components.ExplainInLayersCard
+import dev.lakshya.aisysdesign.ui.components.InlineFastTrackQuizCard
 import dev.lakshya.aisysdesign.ui.components.InterviewQAGroupCard
+import dev.lakshya.aisysdesign.ui.components.JargonTableCard
 import dev.lakshya.aisysdesign.ui.components.MarkdownBlockView
 import dev.lakshya.aisysdesign.ui.components.RapidFireCard
+import dev.lakshya.aisysdesign.ui.components.RecapCard
 import dev.lakshya.aisysdesign.ui.components.SocraticLadderCard
 import dev.lakshya.aisysdesign.ui.components.TactilePillButton
 import dev.lakshya.aisysdesign.ui.components.TimestampedTimelineCard
 import dev.lakshya.aisysdesign.ui.components.TonalChip
 import dev.lakshya.aisysdesign.ui.components.TonalIconPill
 import dev.lakshya.aisysdesign.ui.components.parseMarkdownBlocks
+import dev.lakshya.aisysdesign.ui.components.rememberTierColors
 import kotlinx.coroutines.launch
 
 private sealed interface ReaderRow {
   data class Intro(val markdown: String) : ReaderRow
-  data class SectionHeader(val id: String, val title: String) : ReaderRow
-  data class Block(val block: SectionBlock) : ReaderRow
+  data class SectionHeader(val id: String, val title: String, val tab: StudyTabId) : ReaderRow
+  data class Block(val block: SectionBlock, val tab: StudyTabId) : ReaderRow
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,6 +125,8 @@ fun ReaderScreen(
   scratchpadNote: String,
   highlights: List<TextHighlight>,
   resources: List<StudyResource>,
+  quizzes: List<QuizQuestion> = emptyList(),
+  quizResults: Map<String, QuizAttempt> = emptyMap(),
   quizCount: Int,
   initialScrollIndex: Int,
   ttsState: TtsUiState,
@@ -115,6 +136,7 @@ fun ReaderScreen(
   onBack: () -> Unit,
   onToggleCompleted: () -> Unit,
   onSaveScratchpad: (String) -> Unit,
+  onRecordQuizAnswer: (String, String, Boolean) -> Unit = { _, _, _ -> },
   onAddHighlight: (text: String, color: String, note: String?) -> Unit,
   onOpenQuizzes: () -> Unit,
   onOpenInternalResource: (String) -> Unit,
@@ -129,6 +151,7 @@ fun ReaderScreen(
   var selectedTab by remember(itemId) {
     mutableStateOf(parsedArticle.availableTabs.firstOrNull() ?: StudyTabId.ALL)
   }
+  var isFocusMode by remember(itemId) { mutableStateOf(false) }
 
   // Active Recall Cloze Mode state
   var isRecallMode by remember(itemId) { mutableStateOf(false) }
@@ -157,9 +180,9 @@ fun ReaderScreen(
         add(ReaderRow.Intro(parsedArticle.introMarkdown))
       }
       visibleSections.forEach { sec ->
-        add(ReaderRow.SectionHeader(sec.id, sec.title))
+        add(ReaderRow.SectionHeader(sec.id, sec.title, sec.tab))
         StudyArticleParser.parseSectionBlocks(sec).forEach { sb ->
-          add(ReaderRow.Block(sb))
+          add(ReaderRow.Block(sb, sec.tab))
         }
       }
     }
@@ -167,7 +190,6 @@ fun ReaderScreen(
 
   val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialScrollIndex.coerceAtLeast(0))
 
-  // Persist scroll position when leaving or changing tab
   DisposableEffect(itemId) {
     onDispose {
       onSaveScrollIndex(listState.firstVisibleItemIndex)
@@ -190,6 +212,7 @@ fun ReaderScreen(
   var highlightDraft by remember { mutableStateOf<String?>(null) }
 
   val isSpeakingThis = ttsState.isSpeaking && ttsState.activeId == itemId
+  val activeTierColors = rememberTierColors(selectedTab)
 
   val readProgress by remember(rows.size) {
     derivedStateOf {
@@ -198,6 +221,15 @@ fun ReaderScreen(
         val visible = listState.firstVisibleItemIndex + listState.layoutInfo.visibleItemsInfo.size
         (visible.toFloat() / rows.size.toFloat()).coerceIn(0f, 1f)
       }
+    }
+  }
+
+  fun jumpToSection(secId: String, tab: StudyTabId) {
+    showTocSheet = false
+    selectedTab = tab
+    scope.launch {
+      val idx = rows.indexOfFirst { it is ReaderRow.SectionHeader && it.id == secId }
+      if (idx >= 0) listState.animateScrollToItem(idx)
     }
   }
 
@@ -223,98 +255,85 @@ fun ReaderScreen(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
           )
-          // Active Recall Cloze Mode toggle
-          TonalIconPill(
-            icon = if (isRecallMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-            contentDescription = "Active recall cloze mode",
-            badgeDotColor = if (isRecallMode) MaterialTheme.colorScheme.primary else null,
-            onClick = {
-              isRecallMode = !isRecallMode
-              if (!isRecallMode) revealedClozes = emptySet()
-            },
-          )
-          // Refresh this .md from GitHub
-          TonalIconPill(
-            icon = Icons.Rounded.Sync,
-            contentDescription = "Refresh markdown from GitHub",
-            badgeDotColor = if (isRefreshingContent) MaterialTheme.colorScheme.primary else null,
-            onClick = onRefreshArticle,
-          )
-          // TTS Listen toggle
-          TonalIconPill(
-            icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-            label = if (isSpeakingThis) "${ttsState.speechRate}x" else null,
-            contentDescription = "Listen to topic",
-            onClick = {
-              val textToRead = buildString {
-                append(title).append(". ")
-                if (selectedTab == StudyTabId.ALL) {
-                  append(StudyArticleParser.stripMarkdownForSpeech(markdown))
-                } else {
-                  visibleSections.forEach { sec ->
-                    append(sec.title).append(". ")
-                    append(StudyArticleParser.stripMarkdownForSpeech(sec.markdown)).append(" ")
+          if (!isFocusMode) {
+            TonalIconPill(
+              icon = if (isRecallMode) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+              contentDescription = "Active recall cloze mode",
+              badgeDotColor = if (isRecallMode) activeTierColors.accent else null,
+              onClick = {
+                isRecallMode = !isRecallMode
+                if (!isRecallMode) revealedClozes = emptySet()
+              },
+            )
+            TonalIconPill(
+              icon = Icons.Rounded.Sync,
+              contentDescription = "Refresh markdown from GitHub",
+              badgeDotColor = if (isRefreshingContent) activeTierColors.accent else null,
+              onClick = onRefreshArticle,
+            )
+            TonalIconPill(
+              icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+              label = if (isSpeakingThis) "${ttsState.speechRate}x" else null,
+              contentDescription = "Listen to topic",
+              onClick = {
+                val textToRead = buildString {
+                  append(title).append(". ")
+                  if (selectedTab == StudyTabId.ALL) {
+                    append(StudyArticleParser.stripMarkdownForSpeech(markdown))
+                  } else {
+                    visibleSections.forEach { sec ->
+                      append(sec.title).append(". ")
+                      append(StudyArticleParser.stripMarkdownForSpeech(sec.markdown)).append(" ")
+                    }
                   }
                 }
-              }
-              onToggleSpeak(itemId, textToRead)
-            },
-          )
+                onToggleSpeak(itemId, textToRead)
+              },
+            )
+            TonalIconPill(
+              icon = Icons.Rounded.FormatSize,
+              label = fontScaleLabel,
+              contentDescription = "Cycle font size",
+              onClick = { fontScaleIdx = (fontScaleIdx + 1) % 3 },
+            )
+          } else {
+            TonalIconPill(
+              icon = Icons.Rounded.List,
+              label = "Headings",
+              contentDescription = "Side content list",
+              onClick = { showTocSheet = true },
+            )
+          }
           TonalIconPill(
-            icon = Icons.Rounded.FormatSize,
-            label = fontScaleLabel,
-            contentDescription = "Cycle font size",
-            onClick = { fontScaleIdx = (fontScaleIdx + 1) % 3 },
+            icon = if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+            contentDescription = if (isFocusMode) "Exit focus mode" else "Enter focus mode",
+            badgeDotColor = if (isFocusMode) activeTierColors.accent else null,
+            onClick = { isFocusMode = !isFocusMode },
           )
         }
 
+        // Sticky Reading Progress Bar colored by active tier
         LinearProgressIndicator(
           progress = { readProgress },
           modifier = Modifier.fillMaxWidth().height(3.dp),
-          color = MaterialTheme.colorScheme.primary,
+          color = activeTierColors.accent,
           trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         )
 
-        // 4-Stage Study Tabs
+        // Proportional Reading Path Bar
         if (parsedArticle.availableTabs.isNotEmpty()) {
-          val tabsToShow = parsedArticle.availableTabs + StudyTabId.ALL
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState())
-              .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            tabsToShow.forEach { tab ->
-              val selected = tab == selectedTab
-              Surface(
-                shape = CircleShape,
-                color =
-                  if (selected) MaterialTheme.colorScheme.primary
-                  else MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                  .clip(CircleShape)
-                  .clickable { selectedTab = tab },
-              ) {
-                Text(
-                  text = tab.shortLabel,
-                  style = MaterialTheme.typography.labelLarge,
-                  color =
-                    if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-              }
-            }
-          }
+          ProportionalReadingPathBar(
+            parsed = parsedArticle,
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+          )
         }
 
-        // Active Recall Cloze Mode Helper Strip
-        if (isRecallMode) {
+        if (isRecallMode && !isFocusMode) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+              .background(activeTierColors.container.copy(alpha = 0.45f))
               .padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -322,7 +341,7 @@ fun ReaderScreen(
             Text(
               text = "Active Recall: tap [•••] pills (${revealedClozes.size} revealed)",
               style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              color = activeTierColors.onContainer,
             )
             TonalChip(
               text = "Reset",
@@ -333,8 +352,7 @@ fun ReaderScreen(
           }
         }
 
-        // TTS Speed Strip while playing
-        if (isSpeakingThis) {
+        if (isSpeakingThis && !isFocusMode) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
@@ -358,170 +376,329 @@ fun ReaderScreen(
         }
       }
     },
-    bottomBar = {
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp,
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+    floatingActionButton = {
+      if (isFocusMode && parsedArticle.sections.isNotEmpty()) {
+        FloatingActionButton(
+          onClick = { showTocSheet = true },
+          containerColor = activeTierColors.container,
+          contentColor = activeTierColors.onContainer,
+          elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp),
         ) {
-          TonalIconPill(
-            icon = Icons.Rounded.List,
-            contentDescription = "Sections",
-            onClick = { showTocSheet = true },
-          )
-          if (resources.isNotEmpty()) {
+          Icon(Icons.Rounded.List, contentDescription = "Headings")
+        }
+      }
+    },
+    bottomBar = {
+      if (!isFocusMode) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          tonalElevation = 2.dp,
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .navigationBarsPadding()
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
             TonalIconPill(
-              icon = Icons.AutoMirrored.Rounded.MenuBook,
-              contentDescription = "Reading list",
-              onClick = { showResourcesSheet = true },
+              icon = Icons.Rounded.List,
+              contentDescription = "Side content list",
+              onClick = { showTocSheet = true },
+            )
+            if (resources.isNotEmpty()) {
+              TonalIconPill(
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                contentDescription = "Reading list",
+                onClick = { showResourcesSheet = true },
+              )
+            }
+            TonalIconPill(
+              icon = Icons.Rounded.EditNote,
+              contentDescription = "Scratchpad notes",
+              badgeDotColor = if (scratchpadNote.isNotBlank()) activeTierColors.accent else null,
+              onClick = { showNotesSheet = true },
+            )
+            if (quizCount > 0) {
+              TonalIconPill(
+                icon = Icons.Rounded.Quiz,
+                label = "$quizCount",
+                contentDescription = "Open topic quizzes",
+                onClick = onOpenQuizzes,
+              )
+            }
+            TactilePillButton(
+              text = if (isCompleted) "Done ✓" else "Mark Done",
+              icon = Icons.Rounded.Check,
+              containerColor =
+                if (isCompleted) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.primary,
+              contentColor =
+                if (isCompleted) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onPrimary,
+              onClick = onToggleCompleted,
+              modifier = Modifier.weight(1f),
             )
           }
-          TonalIconPill(
-            icon = Icons.Rounded.EditNote,
-            contentDescription = "Scratchpad notes",
-            badgeDotColor = if (scratchpadNote.isNotBlank()) MaterialTheme.colorScheme.primary else null,
-            onClick = { showNotesSheet = true },
-          )
-          if (quizCount > 0) {
-            TonalIconPill(
-              icon = Icons.Rounded.Quiz,
-              label = "$quizCount",
-              contentDescription = "Open topic quizzes",
-              onClick = onOpenQuizzes,
-            )
-          }
-          TactilePillButton(
-            text = if (isCompleted) "Done ✓" else "Mark Done",
-            icon = Icons.Rounded.Check,
-            containerColor =
-              if (isCompleted) MaterialTheme.colorScheme.primaryContainer
-              else MaterialTheme.colorScheme.primary,
-            contentColor =
-              if (isCompleted) MaterialTheme.colorScheme.onPrimaryContainer
-              else MaterialTheme.colorScheme.onPrimary,
-            onClick = onToggleCompleted,
-            modifier = Modifier.weight(1f),
-          )
         }
       }
     },
   ) { innerPadding ->
-    LazyColumn(
-      state = listState,
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding),
-      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      if (highlights.isNotEmpty()) {
-        item {
-          Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth(),
+      val showSideHeadingsRail = maxWidth >= 840.dp
+
+      Row(modifier = Modifier.fillMaxSize()) {
+        // Tablet/Foldable Left-Side Headings Rail
+        if (showSideHeadingsRail) {
+          Column(
+            modifier = Modifier
+              .width(260.dp)
+              .fillMaxHeight()
+              .verticalScroll(rememberScrollState())
+              .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Text(
-              text = "${highlights.size} saved highlight(s) · Long-press any paragraph to highlight more",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onTertiaryContainer,
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              text = "CONTENTS · ~${parsedArticle.totalMinutes}M",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-          }
-        }
-      }
-
-      items(rows) { row ->
-        when (row) {
-          is ReaderRow.Intro -> {
-            val mdBlocks = remember(row.markdown) { parseMarkdownBlocks(row.markdown) }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              mdBlocks.forEach { b ->
-                MarkdownBlockView(
-                  block = b,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                  onLongPressQuote = { highlightDraft = it },
-                )
+            parsedArticle.sections.forEach { sec ->
+              val secColors = rememberTierColors(sec.tab)
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { jumpToSection(sec.id, sec.tab) }
+                    .padding(vertical = 4.dp, horizontal = 6.dp),
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(7.dp)
+                      .clip(CircleShape)
+                      .background(secColors.accent),
+                  )
+                  Text(
+                    text = sec.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selectedTab == sec.tab || selectedTab == StudyTabId.ALL) secColors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                sec.subHeadings.forEach { sub ->
+                  Text(
+                    text = sub.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(6.dp))
+                      .clickable { jumpToSection(sec.id, sec.tab) }
+                      .padding(start = 18.dp, end = 6.dp, top = 3.dp, bottom = 3.dp),
+                  )
+                }
               }
             }
           }
+        }
 
-          is ReaderRow.SectionHeader -> {
-            Text(
-              text = row.title,
-              style = MaterialTheme.typography.headlineSmall,
-              color = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-            )
-          }
-
-          is ReaderRow.Block -> {
-            when (val b = row.block) {
-              is SectionBlock.Markdown -> {
-                val mdBlocks = remember(b.markdown) { parseMarkdownBlocks(b.markdown) }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  mdBlocks.forEach { mdBlock ->
-                    MarkdownBlockView(
-                      block = mdBlock,
-                      bodyFontSize = bodyFontSize,
-                      clozeState = clozeState,
-                      onLongPressQuote = { highlightDraft = it },
-                    )
-                  }
+        // Centered Main Prose Column
+        Box(
+          modifier = Modifier.weight(1f).fillMaxSize(),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          LazyColumn(
+            state = listState,
+            modifier = Modifier
+              .widthIn(max = if (isFocusMode) 680.dp else 820.dp)
+              .fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            if (!isFocusMode && highlights.isNotEmpty()) {
+              item {
+                Surface(
+                  shape = RoundedCornerShape(18.dp),
+                  color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Text(
+                    text = "${highlights.size} saved highlight(s) · Long-press any paragraph to highlight more",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                  )
                 }
               }
+            }
 
-              is SectionBlock.SocraticLadder -> {
-                SocraticLadderCard(
-                  heading = b.heading,
-                  steps = b.steps,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                )
-              }
+            items(rows) { row ->
+              when (row) {
+                is ReaderRow.Intro -> {
+                  val mdBlocks = remember(row.markdown) { parseMarkdownBlocks(row.markdown) }
+                  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    mdBlocks.forEach { b ->
+                      MarkdownBlockView(
+                        block = b,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        onLongPressQuote = { highlightDraft = it },
+                      )
+                    }
+                  }
+                }
 
-              is SectionBlock.ExplainInLayers -> {
-                ExplainInLayersCard(
-                  heading = b.heading,
-                  layers = b.layers,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                )
-              }
+                is ReaderRow.SectionHeader -> {
+                  val tierColors = rememberTierColors(row.tab)
+                  Column(
+                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    TonalChip(
+                      text = if (row.tab.isOptional) "${row.tab.shortLabel} · Optional" else row.tab.shortLabel,
+                      containerColor = tierColors.container,
+                      contentColor = tierColors.onContainer,
+                    )
+                    Text(
+                      text = row.title,
+                      style = MaterialTheme.typography.headlineSmall,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    HorizontalDivider(color = tierColors.accent.copy(alpha = 0.3f))
+                  }
+                }
 
-              is SectionBlock.TimestampedTimeline -> {
-                TimestampedTimelineCard(
-                  heading = b.heading,
-                  events = b.events,
-                  takeawayMarkdown = b.takeawayMarkdown,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                )
-              }
+                is ReaderRow.Block -> {
+                  val tierColors = rememberTierColors(row.tab)
+                  when (val b = row.block) {
+                    is SectionBlock.Markdown -> {
+                      val mdBlocks = remember(b.markdown) { parseMarkdownBlocks(b.markdown) }
+                      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        mdBlocks.forEach { mdBlock ->
+                          MarkdownBlockView(
+                            block = mdBlock,
+                            bodyFontSize = bodyFontSize,
+                            clozeState = clozeState,
+                            onLongPressQuote = { highlightDraft = it },
+                          )
+                        }
+                      }
+                    }
 
-              is SectionBlock.InterviewQaGroup -> {
-                InterviewQAGroupCard(
-                  items = b.items,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                )
-              }
+                    is SectionBlock.SocraticLadder -> {
+                      SocraticLadderCard(
+                        heading = b.heading,
+                        steps = b.steps,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                        containerColor = tierColors.container,
+                        onContainerColor = tierColors.onContainer,
+                      )
+                    }
 
-              is SectionBlock.RapidFire -> {
-                RapidFireCard(
-                  heading = b.heading,
-                  items = b.items,
-                  bodyFontSize = bodyFontSize,
-                  clozeState = clozeState,
-                )
+                    is SectionBlock.ExplainInLayers -> {
+                      ExplainInLayersCard(
+                        heading = b.heading,
+                        layers = b.layers,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                      )
+                    }
+
+                    is SectionBlock.Recap -> {
+                      RecapCard(
+                        heading = b.heading,
+                        items = b.items,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                        containerColor = tierColors.container,
+                      )
+                    }
+
+                    is SectionBlock.JargonTable -> {
+                      JargonTableCard(
+                        heading = b.heading,
+                        rows = b.rows,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                      )
+                    }
+
+                    is SectionBlock.InlineQuiz -> {
+                      val inlineQuestions = remember(quizzes, b.count) {
+                        val fastTrack = quizzes.filter { it.tier == "fast-track" }
+                        (if (fastTrack.isNotEmpty()) fastTrack else quizzes).take(b.count)
+                      }
+                      InlineFastTrackQuizCard(
+                        heading = b.heading,
+                        questions = inlineQuestions,
+                        quizResults = quizResults,
+                        onRecordAnswer = onRecordQuizAnswer,
+                        bodyFontSize = bodyFontSize,
+                        accentColor = tierColors.accent,
+                        containerColor = tierColors.container,
+                        onContainerColor = tierColors.onContainer,
+                      )
+                    }
+
+                    is SectionBlock.Calculator -> {
+                      ArticleCalculatorCard(
+                        calculatorId = b.calculatorId,
+                        heading = b.heading,
+                        accentColor = tierColors.accent,
+                        containerColor = tierColors.container,
+                        onContainerColor = tierColors.onContainer,
+                      )
+                    }
+
+                    is SectionBlock.TimestampedTimeline -> {
+                      TimestampedTimelineCard(
+                        heading = b.heading,
+                        events = b.events,
+                        takeawayMarkdown = b.takeawayMarkdown,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                        containerColor = tierColors.container,
+                      )
+                    }
+
+                    is SectionBlock.InterviewQaGroup -> {
+                      InterviewQAGroupCard(
+                        items = b.items,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                      )
+                    }
+
+                    is SectionBlock.RapidFire -> {
+                      RapidFireCard(
+                        heading = b.heading,
+                        items = b.items,
+                        bodyFontSize = bodyFontSize,
+                        clozeState = clozeState,
+                        accentColor = tierColors.accent,
+                      )
+                    }
+                  }
+                }
               }
             }
           }
@@ -530,7 +707,7 @@ fun ReaderScreen(
     }
   }
 
-  // Section Jump Bottom Sheet
+  // Side Content List Bottom Sheet (Grouped by Tier with Blue/Teal/Purple indicators)
   if (showTocSheet) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -544,37 +721,72 @@ fun ReaderScreen(
           .navigationBarsPadding()
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Text("Jump to Section", style = MaterialTheme.typography.headlineSmall)
-        LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text("Side Content List", style = MaterialTheme.typography.headlineSmall)
+          TonalChip(text = "~${parsedArticle.totalMinutes} min")
+        }
+        LazyColumn(modifier = Modifier.height(380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           items(parsedArticle.sections) { sec ->
+            val tierColors = rememberTierColors(sec.tab)
             Surface(
               shape = RoundedCornerShape(18.dp),
               color = MaterialTheme.colorScheme.surfaceContainerLow,
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .clickable {
-                  showTocSheet = false
-                  selectedTab = sec.tab
-                  scope.launch {
-                    val idx = rows.indexOfFirst { it is ReaderRow.SectionHeader && it.id == sec.id }
-                    if (idx >= 0) listState.animateScrollToItem(idx)
-                  }
-                },
+                .clickable { jumpToSection(sec.id, sec.tab) },
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Text(
-                  text = sec.title,
-                  style = MaterialTheme.typography.titleMedium,
-                  modifier = Modifier.weight(1f).padding(end = 8.dp),
-                )
-                TonalChip(text = sec.tab.shortLabel)
+              Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(tierColors.accent),
+                    )
+                    Text(
+                      text = sec.title,
+                      style = MaterialTheme.typography.titleMedium,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                  }
+                  TonalChip(
+                    text = "${sec.tab.shortLabel} · ${parsedArticle.tierMinutes[sec.tab] ?: sec.minutes}m",
+                    containerColor = tierColors.container,
+                    contentColor = tierColors.onContainer,
+                  )
+                }
+                if (sec.subHeadings.isNotEmpty()) {
+                  Column(
+                    modifier = Modifier.padding(start = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                  ) {
+                    sec.subHeadings.forEach { sub ->
+                      Text(
+                        text = "• ${sub.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
+                }
               }
             }
           }
@@ -770,6 +982,115 @@ fun ReaderScreen(
           },
           modifier = Modifier.fillMaxWidth(),
         )
+      }
+    }
+  }
+}
+
+@Composable
+private fun ProportionalReadingPathBar(
+  parsed: ParsedArticle,
+  selectedTab: StudyTabId,
+  onSelectTab: (StudyTabId) -> Unit,
+) {
+  val tabs = parsed.availableTabs
+  if (tabs.isEmpty()) return
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 14.dp, vertical = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = "Reading Path · ~${parsed.totalMinutes} min",
+        fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      if (tabs.size > 1) {
+        val allSelected = selectedTab == StudyTabId.ALL
+        Surface(
+          shape = CircleShape,
+          color = if (allSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+          modifier = Modifier
+            .clip(CircleShape)
+            .clickable { onSelectTab(StudyTabId.ALL) },
+        ) {
+          Text(
+            text = "Full View",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (allSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+          )
+        }
+      }
+    }
+
+    // Proportional colored timeline bar matching exact minute ratios
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(5.dp)
+        .clip(CircleShape),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      tabs.forEach { tab ->
+        val mins = (parsed.tierMinutes[tab] ?: tab.defaultMinutes).coerceAtLeast(1)
+        val tierColors = rememberTierColors(tab)
+        val active = selectedTab == tab || selectedTab == StudyTabId.ALL
+        Box(
+          modifier = Modifier
+            .weight(mins.toFloat())
+            .fillMaxHeight()
+            .background(tierColors.accent.copy(alpha = if (active) 1f else 0.28f)),
+        )
+      }
+    }
+
+    // Proportional clickable tier segments
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      tabs.forEach { tab ->
+        val mins = (parsed.tierMinutes[tab] ?: tab.defaultMinutes).coerceAtLeast(1)
+        val tierColors = rememberTierColors(tab)
+        val selected = selectedTab == tab
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = if (selected) tierColors.accent else tierColors.container.copy(alpha = 0.55f),
+          modifier = Modifier
+            .weight(mins.toFloat().coerceAtLeast(5f))
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onSelectTab(tab) },
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+          ) {
+            Text(
+              text = tab.shortLabel,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = if (selected) Color.White else tierColors.onContainer,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "~${mins}m" + if (tab.isOptional) " opt" else "",
+              fontFamily = FontFamily.Monospace,
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+              color = if (selected) Color.White.copy(alpha = 0.85f) else tierColors.onContainer.copy(alpha = 0.8f),
+              maxLines = 1,
+            )
+          }
+        }
       }
     }
   }

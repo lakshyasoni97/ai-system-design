@@ -27,6 +27,7 @@ export interface QuizQuestion {
   sourceId: string;
   module: string;
   category: "Trade-Off" | "2 AM Failure" | "Capacity Math" | "Architecture" | string;
+  tier?: "fast-track" | "deep-dive" | string;
   projectTag?: string;
   scenario: string;
   question: string;

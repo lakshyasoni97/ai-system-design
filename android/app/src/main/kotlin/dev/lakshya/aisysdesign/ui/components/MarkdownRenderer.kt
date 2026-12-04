@@ -204,6 +204,8 @@ fun MarkdownBlockView(
     }
 
     is MarkdownBlock.Paragraph -> {
+      val isAnalogyBreak = block.text.trimStart().startsWith("**Where the analogy breaks:", ignoreCase = true) ||
+        block.text.trimStart().startsWith("Where the analogy breaks:", ignoreCase = true)
       val mod =
         if (onLongPressQuote != null) {
           Modifier
@@ -216,15 +218,33 @@ fun MarkdownBlockView(
         } else {
           Modifier
         }
-      Text(
-        text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "p-${block.text.hashCode()}"),
-        style = MaterialTheme.typography.bodyLarge.copy(
-          fontSize = bodyFontSize,
-          lineHeight = bodyFontSize * 1.55f,
-        ),
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = mod,
-      )
+      if (isAnalogyBreak) {
+        Surface(
+          modifier = mod.fillMaxWidth(),
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+        ) {
+          Text(
+            text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "p-${block.text.hashCode()}"),
+            style = MaterialTheme.typography.bodyMedium.copy(
+              fontSize = bodyFontSize * 0.92f,
+              lineHeight = bodyFontSize * 1.45f,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+          )
+        }
+      } else {
+        Text(
+          text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "p-${block.text.hashCode()}"),
+          style = MaterialTheme.typography.bodyLarge.copy(
+            fontSize = bodyFontSize,
+            lineHeight = bodyFontSize * 1.55f,
+          ),
+          color = MaterialTheme.colorScheme.onSurface,
+          modifier = mod,
+        )
+      }
     }
 
     is MarkdownBlock.Blockquote -> {

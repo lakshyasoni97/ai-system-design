@@ -3,15 +3,16 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  CheckCircle2,
-  Circle,
-  Copy,
-  Check,
-  Clock,
   ArrowLeft,
   ArrowRight,
-  Layers,
   Briefcase,
+  Check,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Copy,
+  Layers,
+  Maximize2,
 } from "lucide-react";
 import MarkdownArticle, { TocQuickJump } from "./MarkdownArticle";
 import FlashcardPlayer, { FlashcardItem } from "./FlashcardPlayer";
@@ -19,6 +20,7 @@ import ReadingList from "./ReadingList";
 import StudyScratchpad from "./StudyScratchpad";
 import ScenarioQuiz, { QuizQuestion } from "./ScenarioQuiz";
 import AudioOverviewPlayer, { AudioOverviewMeta } from "./AudioOverviewPlayer";
+import { useFocusMode } from "./FocusModeContext";
 import audioData from "@/data/audio.json";
 import resourcesData from "@/data/resources.json";
 import { useProgress } from "./ProgressProvider";
@@ -58,6 +60,22 @@ export default function SessionStudyClient({
     getHighlightsForSource,
     quizResults,
   } = useProgress();
+  const { isFocusMode, toggleFocusMode } = useFocusMode();
+
+  const hasInlineQuiz = useMemo(
+    () => /```quiz-check/.test(markdownContent),
+    [markdownContent]
+  );
+  const footerQuizzes = useMemo(() => {
+    if (!hasInlineQuiz) return sessionQuizzes;
+    const fastTrack = sessionQuizzes.filter((q) => q.tier === "fast-track");
+    const inlineIds = new Set(
+      (fastTrack.length > 0 ? fastTrack : sessionQuizzes)
+        .slice(0, 2)
+        .map((q) => q.id)
+    );
+    return sessionQuizzes.filter((q) => !inlineIds.has(q.id));
+  }, [hasInlineQuiz, sessionQuizzes]);
 
   const quizAnsweredCount = useMemo(
     () => sessionQuizzes.filter((q) => Boolean(quizResults[q.id])).length,
@@ -100,10 +118,10 @@ export default function SessionStudyClient({
       dot: Boolean(personalNote.trim()),
       tone: "amber",
     });
-    if (sessionQuizzes.length > 0) {
+    if (footerQuizzes.length > 0) {
       jumps.push({
         id: "session-quiz",
-        label: "Scenario Quiz",
+        label: hasInlineQuiz ? "Deep-Dive Check" : "Scenario Quiz",
         badge:
           quizAnsweredCount > 0
             ? `${quizCorrectCount}/${sessionQuizzes.length}`
@@ -120,6 +138,8 @@ export default function SessionStudyClient({
   }, [
     sessionHighlights.length,
     personalNote,
+    footerQuizzes.length,
+    hasInlineQuiz,
     sessionQuizzes.length,
     quizAnsweredCount,
     quizCorrectCount,
@@ -134,112 +154,157 @@ export default function SessionStudyClient({
     )[session.id] || [];
 
   return (
-    <div className="relative space-y-8">
-      {/* 1. Header Bar */}
-      <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 md:p-8 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/curriculum"
-              className="rounded-lg border border-border bg-secondary px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
-            >
-              Session {String(session.number).padStart(2, "0")} of 31
-            </Link>
-            <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground">
-              <Clock className="h-3.5 w-3.5 text-primary" />
-              {session.estimatedReadTime || "15 min read"}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-xs text-primary font-semibold">
-              <Briefcase className="h-3.5 w-3.5" />
-              {session.projectTieIn}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleCopyPrompt}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
-            >
-              {copiedPrompt ? (
-                <>
-                  <Check className="h-4 w-4 text-primary" />
-                  <span className="text-primary font-semibold">Prompt Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4 text-muted-foreground" />
-                  <span>Copy Socratic Prompt</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => toggleSessionCompleted(session.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition-all cursor-pointer ${
-                completed
-                  ? "border-primary/50 bg-primary/20 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-              }`}
-            >
-              {completed ? (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-primary" />
-                  <span>Completed</span>
-                </>
-              ) : (
-                <>
-                  <Circle className="h-4 w-4 text-muted-foreground/60" />
-                  <span>Mark as Completed</span>
-                </>
-              )}
-            </button>
+    <div className="relative space-y-6">
+      {/* 1. Header Bar / Minimal Focus Header */}
+      {isFocusMode ? (
+        <div className="mx-auto max-w-6xl lg:flex lg:items-start lg:gap-10">
+          <div className="hidden lg:block w-60 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="max-w-[68ch] mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-mono text-xs text-muted-foreground">
+                  Session {String(session.number).padStart(2, "0")} · {session.moduleTitle}
+                </div>
+                <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                  {session.title}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleSessionCompleted(session.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                  completed
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {completed ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Circle className="h-3.5 w-3.5" />
+                )}
+                <span>{completed ? "Completed" : "Mark Done"}</span>
+              </button>
+            </div>
           </div>
         </div>
+      ) : (
+        <div className="rounded-2xl sm:rounded-3xl border border-border bg-card p-4 sm:p-6 md:p-8 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/curriculum"
+                className="rounded-lg border border-border bg-secondary px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+              >
+                Session {String(session.number).padStart(2, "0")} of 31
+              </Link>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/60 px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5 text-primary" />
+                {session.estimatedReadTime || "15 min read"}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-xs text-primary font-semibold">
+                <Briefcase className="h-3.5 w-3.5" />
+                {session.projectTieIn}
+              </span>
+            </div>
 
-        <div className="mt-4">
-          <div className="font-mono text-xs text-muted-foreground">
-            {session.moduleTitle}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFocusMode}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 font-mono text-xs font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
+                title="Enter distraction-free Focus Mode (Shortcut: F)"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-primary" />
+                <span>Focus Mode</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyPrompt}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                {copiedPrompt ? (
+                  <>
+                    <Check className="h-4 w-4 text-primary" />
+                    <span className="text-primary font-semibold">Prompt Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-muted-foreground" />
+                    <span>Copy Socratic Prompt</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleSessionCompleted(session.id)}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                  completed
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                }`}
+              >
+                {completed ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    <span>Completed</span>
+                  </>
+                ) : (
+                  <>
+                    <Circle className="h-4 w-4 text-muted-foreground/60" />
+                    <span>Mark as Completed</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          <h1 className="mt-1 text-2xl font-bold text-foreground sm:text-3xl tracking-tight">
-            {session.title}
-          </h1>
-        </div>
-      </div>
 
-      {sessionAudio && (
+          <div className="mt-4">
+            <div className="font-mono text-xs text-muted-foreground">
+              {session.moduleTitle}
+            </div>
+            <h1 className="mt-1 text-2xl font-bold text-foreground sm:text-3xl tracking-tight">
+              {session.title}
+            </h1>
+          </div>
+        </div>
+      )}
+
+      {!isFocusMode && sessionAudio && (
         <AudioOverviewPlayer conceptId={session.id} audio={sessionAudio} />
       )}
 
-      {/* 2. Unified Study Reader + Sticky Right-Rail TOC */}
+      {/* 2. Unified Study Reader + Left Side Content List */}
       <MarkdownArticle
         content={markdownContent}
         diagramTitle={`Session ${String(session.number).padStart(2, "0")} — Architecture`}
         sourceType="session"
         sourceId={session.id}
         sourceTitle={`Session ${String(session.number).padStart(2, "0")}: ${session.title}`}
+        articleTitle={`S${String(session.number).padStart(2, "0")}: ${session.title}`}
         href={`/roadmap/${session.id}`}
         showToc
         tocQuickJumps={quickJumps}
+        quizzes={sessionQuizzes}
         footerContent={
           <div className="space-y-8 pt-2">
-            {/* Reading list */}
-            <ReadingList items={readingItems} />
+            {!isFocusMode && <ReadingList items={readingItems} />}
 
-            {/* Personal Session Scratchpad (collapsed when empty to reduce clutter) */}
-            <StudyScratchpad
-              sourceId={session.id}
-              sourceTitle={`Session ${String(session.number).padStart(2, "0")}: ${session.title}`}
-              placeholder="Jot down personal metrics, interview analogies, or trade-offs to remember for this session..."
-              collapsibleWhenEmpty
-            />
+            {!isFocusMode && (
+              <StudyScratchpad
+                sourceId={session.id}
+                sourceTitle={`Session ${String(session.number).padStart(2, "0")}: ${session.title}`}
+                placeholder="Jot down personal metrics, interview analogies, or trade-offs to remember for this session..."
+                collapsibleWhenEmpty
+              />
+            )}
 
-            {/* Scenario & Trade-Off Defense Quiz */}
-            {sessionQuizzes.length > 0 && (
+            {!isFocusMode && footerQuizzes.length > 0 && (
               <div id="session-quiz" className="scroll-mt-24">
                 <ScenarioQuiz
-                  questions={sessionQuizzes}
+                  questions={footerQuizzes}
                   sourceTitle={session.title}
                   sourceId={session.id}
                   isTopicCompleted={completed}
@@ -248,34 +313,35 @@ export default function SessionStudyClient({
               </div>
             )}
 
-            {/* Check Your Understanding — Session Flashcards */}
-            <div
-              id="session-flashcards"
-              className="rounded-3xl border border-border bg-card p-6 shadow-sm scroll-mt-24"
-            >
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-                <div className="flex items-center gap-2.5">
-                  <Layers className="h-5 w-5 text-primary" />
-                  <div>
-                    <h2 className="text-lg font-bold text-foreground">
-                      Check Your Understanding
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      Active recall testing on the key architectural trade-offs of{" "}
-                      {session.title}
-                    </p>
+            {!isFocusMode && (
+              <div
+                id="session-flashcards"
+                className="rounded-3xl border border-border bg-card p-6 shadow-sm scroll-mt-24"
+              >
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <Layers className="h-5 w-5 text-primary" />
+                    <div>
+                      <h2 className="text-lg font-bold text-foreground">
+                        Check Your Understanding
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Active recall testing on the key architectural trade-offs of{" "}
+                        {session.title}
+                      </p>
+                    </div>
                   </div>
+                  <Link
+                    href="/flashcards"
+                    className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/20 transition-colors font-semibold"
+                  >
+                    All Flashcards →
+                  </Link>
                 </div>
-                <Link
-                  href="/flashcards"
-                  className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/20 transition-colors font-semibold"
-                >
-                  All Flashcards →
-                </Link>
-              </div>
 
-              <FlashcardPlayer cards={sessionFlashcards} compact />
-            </div>
+                <FlashcardPlayer cards={sessionFlashcards} compact />
+              </div>
+            )}
 
             {/* Prev / Next Session Navigation */}
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

@@ -1,43 +1,49 @@
-export type StudyTabId =
-  | "intuition"
-  | "architecture"
-  | "deep-dive"
-  | "interview"
-  | "all";
+export type StudyTabId = "fast-track" | "deep-dive" | "interview" | "all";
 
 export type CoreStudyTabId = Exclude<StudyTabId, "all">;
+
+export type TierColorKey = "blue" | "teal" | "purple";
 
 export interface StudyTabMeta {
   id: CoreStudyTabId;
   label: string;
   shortLabel: string;
   description: string;
+  optional: boolean;
+  defaultMinutes: number;
+  color: TierColorKey;
 }
 
 export const STUDY_TABS: StudyTabMeta[] = [
   {
-    id: "intuition",
-    label: "1. Intuition",
-    shortLabel: "Intuition",
-    description: "Problem setup, Socratic walkthrough & plain-English layers",
-  },
-  {
-    id: "architecture",
-    label: "2. Core & Architecture",
-    shortLabel: "Architecture",
-    description: "Mental models, capacity math, diagrams & trade-off tables",
+    id: "fast-track",
+    label: "Fast Track",
+    shortLabel: "Fast Track",
+    description:
+      "Plain-English explanation, 3-point recap, 2-question check, diagram, jargon table & rapid fire",
+    optional: false,
+    defaultMinutes: 10,
+    color: "blue",
   },
   {
     id: "deep-dive",
-    label: "3. Deep Dive & Code",
+    label: "Deep Dive",
     shortLabel: "Deep Dive",
-    description: "Under-the-hood mechanics, failure modes & production code",
+    description:
+      "Numbers behind each step, live calculator, trade-off table, failure stories & runnable code",
+    optional: true,
+    defaultMinutes: 18,
+    color: "teal",
   },
   {
     id: "interview",
-    label: "4. Interview Drill",
+    label: "Interview Mode",
     shortLabel: "Interview",
-    description: "Coaching answers, follow-up probes & rapid-fire recall",
+    description:
+      "Why interviewers care, real-world project tie-ins & spoken Q&A practice drills",
+    optional: true,
+    defaultMinutes: 7,
+    color: "purple",
   },
 ];
 
@@ -52,12 +58,15 @@ export interface ArticleSection {
   markdown: string;
   tab: CoreStudyTabId;
   subHeadings: ArticleSubHeading[];
+  minutes: number;
 }
 
 export interface ParsedArticle {
   introMarkdown: string;
   sections: ArticleSection[];
   availableTabs: CoreStudyTabId[];
+  tierMinutes: Record<CoreStudyTabId, number>;
+  totalMinutes: number;
 }
 
 export function slugifyHeading(text: string): string {
@@ -75,6 +84,62 @@ function isFenceLine(line: string): boolean {
   return /^\s*(```|~~~)/.test(line);
 }
 
+function countReadableWords(md: string): number {
+  const clean = md
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_~>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return 0;
+  return clean.split(/\s+/).filter(Boolean).length;
+}
+
+function estimateSectionMinutes(
+  markdown: string,
+  tab: CoreStudyTabId
+): number {
+  const words = countReadableWords(markdown);
+  const fenceRegex = /```([a-z0-9_-]*)\r?\n[\s\S]*?```/gi;
+  let codeBlocks = 0;
+  let mermaidBlocks = 0;
+  let calcBlocks = 0;
+  let quizBlocks = 0;
+  let match: RegExpExecArray | null;
+  while ((match = fenceRegex.exec(markdown)) !== null) {
+    const lang = (match[1] || "").toLowerCase();
+    if (lang === "mermaid") mermaidBlocks++;
+    else if (lang === "calculator") calcBlocks++;
+    else if (lang === "quiz-check") quizBlocks++;
+    else codeBlocks++;
+  }
+  const tableCount = (markdown.match(/^\|.+\|\s*\r?\n\|[\s:|-]+\|/gm) || []).length;
+
+  // Fast Track reads quickly (~220 wpm); Deep Dive & Interview take slower analytical reading
+  const wpm = tab === "deep-dive" ? 130 : tab === "interview" ? 160 : 220;
+  const qaBonus =
+    tab === "interview"
+      ? (markdown.match(/^###\s+Q\d+\s*:/gm) || []).length * 0.75
+      : 0;
+  const rapidFireBonus = /###\s+60-Second\s+Rapid\s+Fire/i.test(markdown) ? 1.0 : 0;
+
+  return Math.max(
+    1,
+    Math.round(
+      words / wpm +
+        codeBlocks * 3.0 +
+        mermaidBlocks * 1.0 +
+        calcBlocks * 3.0 +
+        quizBlocks * 1.5 +
+        tableCount * 1.0 +
+        qaBonus +
+        rapidFireBonus
+    )
+  );
+}
+
 function classifyHeading(
   rawHeading: string,
   index: number,
@@ -82,8 +147,20 @@ function classifyHeading(
 ): CoreStudyTabId {
   const h = rawHeading.toLowerCase();
 
+  // Explicit 3-tier headings
+  if (/\btier\s*1\b|fast[-\s]?track/.test(h)) {
+    return "fast-track";
+  }
+  if (/\btier\s*2\b/.test(h)) {
+    return "deep-dive";
+  }
+  if (/\btier\s*3\b/.test(h)) {
+    return "interview";
+  }
+
+  // Legacy article fallback mapping into the 3 tiers
   if (
-    /interview|rapid\s*fire|quick\s*recall|canonical\s*problems|deliverable|socratic\s*study\s*prompt|\bsection\s*f\b|\bsection\s*g\b|\bpart\s*8\b/.test(
+    /interview|rapid\s*fire|quick\s*recall|canonical\s*problems|deliverable|socratic\s*study\s*prompt|\bsection\s*[fg]\b|\bpart\s*8\b/.test(
       h
     )
   ) {
@@ -99,23 +176,14 @@ function classifyHeading(
   }
 
   if (
-    /build\s*it\s*from\s*zero|quick\s*summary|topics\s*to\s*cover|why\s*do\s*we\s*copy|jargon\s*translated|\bsection\s*a\b|\bpart\s*[12]\b/.test(
+    /build\s*it\s*from\s*zero|quick\s*summary|topics\s*to\s*cover|why\s*do\s*we\s*copy|jargon\s*translated|\bsection\s*[abcd]\b|\bpart\s*[12345]\b|first\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\s]?off|decision|choose\s*your|topologies|synchronous|consistency|\bcap\b|pacelc|consistent\s*hashing|row[-\s]?oriented|b-tree|how\s*databases/.test(
       h
     )
   ) {
-    return "intuition";
+    return "fast-track";
   }
 
-  if (
-    /first\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\s]?off|decision|choose\s*your|topologies|synchronous|consistency|\bcap\b|pacelc|consistent\s*hashing|row[-\s]?oriented|b-tree|how\s*databases|\bsection\s*[bcd]\b|\bpart\s*[345]\b/.test(
-      h
-    )
-  ) {
-    return "architecture";
-  }
-
-  if (index === 0) return "intuition";
-  if (index < Math.ceil(total / 2)) return "architecture";
+  if (index < Math.ceil(total / 2)) return "fast-track";
   return "deep-dive";
 }
 
@@ -189,12 +257,14 @@ export function parseStudyArticle(content: string): ParsedArticle {
 
   const sections: ArticleSection[] = rawSections.map((sec, idx) => {
     const markdown = stripTrailingRule(sec.lines.join("\n"));
+    const tab = classifyHeading(sec.title, idx, rawSections.length);
     return {
       id: slugifyHeading(sec.title),
       title: sec.title,
       markdown,
-      tab: classifyHeading(sec.title, idx, rawSections.length),
+      tab,
       subHeadings: extractSubHeadings(markdown),
+      minutes: estimateSectionMinutes(markdown, tab),
     };
   });
 
@@ -203,10 +273,29 @@ export function parseStudyArticle(content: string): ParsedArticle {
     presentTabs.has(id)
   );
 
+  const tierMinutes: Record<CoreStudyTabId, number> = {
+    "fast-track": 0,
+    "deep-dive": 0,
+    interview: 0,
+  };
+  sections.forEach((sec) => {
+    tierMinutes[sec.tab] += sec.minutes;
+  });
+  if (introMarkdown && tierMinutes["fast-track"] > 0) {
+    tierMinutes["fast-track"] += Math.round(countReadableWords(introMarkdown) / 220);
+  }
+
+  const totalMinutes =
+    tierMinutes["fast-track"] +
+    tierMinutes["deep-dive"] +
+    tierMinutes.interview;
+
   return {
     introMarkdown,
     sections,
     availableTabs,
+    tierMinutes,
+    totalMinutes,
   };
 }
 
@@ -259,6 +348,31 @@ export type SectionBlock =
       heading: string;
       events: TimelineEvent[];
       takeawayMarkdown?: string;
+    }
+  | {
+      type: "recap";
+      id: string;
+      heading: string;
+      items: string[];
+    }
+  | {
+      type: "jargon-table";
+      id: string;
+      heading: string;
+      headers: string[];
+      rows: string[][];
+    }
+  | {
+      type: "inline-quiz";
+      id: string;
+      heading: string;
+      count: number;
+    }
+  | {
+      type: "calculator";
+      id: string;
+      heading: string;
+      calculatorId: string;
     }
   | {
       type: "interview-qa-group";
@@ -410,7 +524,6 @@ function tryParseTimestampedStory(
     const trimmed = line.trim();
     if (!trimmed) continue;
 
-    // Must be a top-level bullet starting with backticked timestamp
     const timeMatch = line.match(/^-\s+`([^`]+)`\s*[—–-]\s*(.+)$/);
     if (timeMatch) {
       events.push({
@@ -420,7 +533,6 @@ function tryParseTimestampedStory(
     } else if (events.length > 0) {
       trailingLines.push(line);
     } else {
-      // Intro prose before bullets means mixed structure (like fund-04); keep normal markdown
       return null;
     }
   }
@@ -433,6 +545,65 @@ function tryParseTimestampedStory(
       ? trailingLines.join("\n").trim()
       : undefined,
   };
+}
+
+function tryParseRecap(heading: string, body: string): string[] | null {
+  if (!/3-point\s*recap|\brecap\b/i.test(heading)) return null;
+  const items: string[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    const m = line.match(/^(?:-|\d+\.)\s+(.+)$/);
+    if (m) {
+      items.push(m[1].trim());
+    }
+  }
+  return items.length >= 2 ? items : null;
+}
+
+function tryParseJargonTable(
+  heading: string,
+  body: string
+): { headers: string[]; rows: string[][] } | null {
+  if (!/jargon\s*table/i.test(heading)) return null;
+  const lines = body
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("|"));
+  if (lines.length < 3) return null;
+
+  const splitRow = (row: string) =>
+    row
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((cell) => cell.trim());
+
+  const headers = splitRow(lines[0]);
+  const rows = lines.slice(2).map(splitRow);
+  return rows.length >= 1 ? { headers, rows } : null;
+}
+
+function tryParseInlineQuiz(
+  heading: string,
+  body: string
+): { count: number } | null {
+  const m = body.match(/```quiz-check\r?\n([\s\S]*?)```/);
+  if (!m && !/quick\s*check/i.test(heading)) return null;
+  if (!m) return { count: 2 };
+  const countMatch = m[1].match(/count\s*:\s*(\d+)/i);
+  return { count: countMatch ? Number(countMatch[1]) : 2 };
+}
+
+function tryParseCalculator(
+  heading: string,
+  body: string
+): { calculatorId: string } | null {
+  const m = body.match(/```calculator\r?\n([\s\S]*?)```/);
+  if (!m) return null;
+  const raw = m[1].trim();
+  const idMatch = raw.match(/id\s*:\s*([a-z0-9_-]+)/i);
+  const calculatorId = idMatch ? idMatch[1] : raw.split(/\s+/)[0];
+  if (!calculatorId) return null;
+  return { calculatorId };
 }
 
 function tryParseRapidFire(
@@ -466,7 +637,6 @@ function tryParseRapidFire(
       continue;
     }
 
-    // Single-line format: - **Prompt?** — Answer or - **Q:** ...
     const singleBullet = line.match(/^-\s+(.+)$/);
     if (singleBullet && !currentPrompt) {
       const raw = singleBullet[1].trim();
@@ -553,6 +723,55 @@ export function parseSectionBlocks(section: ArticleSection): SectionBlock[] {
         heading: part.heading,
         events: timeline.events,
         takeawayMarkdown: timeline.takeawayMarkdown,
+      });
+      continue;
+    }
+
+    const recap = tryParseRecap(part.heading, part.body);
+    if (recap) {
+      flushQAItems();
+      blocks.push({
+        type: "recap",
+        id: slugifyHeading(part.heading),
+        heading: part.heading,
+        items: recap,
+      });
+      continue;
+    }
+
+    const jargon = tryParseJargonTable(part.heading, part.body);
+    if (jargon) {
+      flushQAItems();
+      blocks.push({
+        type: "jargon-table",
+        id: slugifyHeading(part.heading),
+        heading: part.heading,
+        headers: jargon.headers,
+        rows: jargon.rows,
+      });
+      continue;
+    }
+
+    const inlineQuiz = tryParseInlineQuiz(part.heading, part.body);
+    if (inlineQuiz) {
+      flushQAItems();
+      blocks.push({
+        type: "inline-quiz",
+        id: slugifyHeading(part.heading),
+        heading: part.heading,
+        count: inlineQuiz.count,
+      });
+      continue;
+    }
+
+    const calc = tryParseCalculator(part.heading, part.body);
+    if (calc) {
+      flushQAItems();
+      blocks.push({
+        type: "calculator",
+        id: slugifyHeading(part.heading),
+        heading: part.heading,
+        calculatorId: calc.calculatorId,
       });
       continue;
     }

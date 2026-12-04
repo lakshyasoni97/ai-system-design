@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ProgressProvider } from "@/components/ProgressProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { FocusModeProvider } from "@/components/FocusModeContext";
 import Sidebar from "@/components/Sidebar";
 
 export const metadata: Metadata = {
@@ -52,7 +53,9 @@ export default function RootLayout({
       <body className="min-h-screen bg-background font-sans text-foreground antialiased selection:bg-primary/20 selection:text-primary">
         <ThemeProvider defaultTheme="system">
           <ProgressProvider>
-            <Sidebar>{children}</Sidebar>
+            <FocusModeProvider>
+              <Sidebar>{children}</Sidebar>
+            </FocusModeProvider>
           </ProgressProvider>
         </ThemeProvider>
       </body>

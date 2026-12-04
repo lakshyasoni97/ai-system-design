@@ -2,6 +2,7 @@ package dev.lakshya.aisysdesign
 
 import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
+import dev.lakshya.aisysdesign.data.StudyTabId
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,7 @@ class StudyArticleParserTest {
       val article = StudyArticleParser.parseStudyArticle(readContentFile(name))
       assertTrue("Expected sections in $name", article.sections.isNotEmpty())
       assertTrue("Expected multiple study tabs in $name", article.availableTabs.size >= 2)
+      assertTrue("Expected positive reading time in $name", article.totalMinutes > 0)
       val allBlocks = article.sections.flatMap { StudyArticleParser.parseSectionBlocks(it) }
       assertTrue("Expected parsed blocks in $name", allBlocks.isNotEmpty())
     }
@@ -35,6 +37,27 @@ class StudyArticleParserTest {
     val fund01 = StudyArticleParser.parseStudyArticle(readContentFile("fundamentals/fund-01.md"))
     val blocks01 = fund01.sections.flatMap { StudyArticleParser.parseSectionBlocks(it) }
     assertTrue(blocks01.any { it is SectionBlock.SocraticLadder || it is SectionBlock.ExplainInLayers || it is SectionBlock.InterviewQaGroup })
+  }
+
+  @Test
+  fun parsesPilotsIntoThreeTiersWithNewMicroBlocks() {
+    val pilots = listOf(
+      "fundamentals/fund-06.md",
+      "fundamentals/fund-07.md",
+      "sessions/session-21.md",
+    )
+    pilots.forEach { path ->
+      val parsed = StudyArticleParser.parseStudyArticle(readContentFile(path))
+      assertTrue("Expected 3 tabs for $path", parsed.availableTabs == listOf(StudyTabId.FAST_TRACK, StudyTabId.DEEP_DIVE, StudyTabId.INTERVIEW))
+      assertTrue("Expected non-zero tier minutes for $path", parsed.tierMinutes.values.all { it > 0 })
+      val blocks = parsed.sections.flatMap { StudyArticleParser.parseSectionBlocks(it) }
+      assertTrue("Expected Recap block in $path", blocks.any { it is SectionBlock.Recap })
+      assertTrue("Expected JargonTable block in $path", blocks.any { it is SectionBlock.JargonTable })
+      assertTrue("Expected InlineQuiz block in $path", blocks.any { it is SectionBlock.InlineQuiz })
+      assertTrue("Expected Calculator block in $path", blocks.any { it is SectionBlock.Calculator })
+      assertTrue("Expected RapidFire block in $path", blocks.any { it is SectionBlock.RapidFire })
+      assertTrue("Expected InterviewQaGroup block in $path", blocks.any { it is SectionBlock.InterviewQaGroup })
+    }
   }
 
   @Test

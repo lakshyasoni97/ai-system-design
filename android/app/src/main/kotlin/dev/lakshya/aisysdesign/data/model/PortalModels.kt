@@ -111,6 +111,7 @@ data class QuizQuestion(
   val sourceId: String,
   val module: String,
   val category: String,
+  val tier: String? = null,
   val projectTag: String? = null,
   val scenario: String,
   val question: String,

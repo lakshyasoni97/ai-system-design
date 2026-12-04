@@ -1,11 +1,18 @@
 package dev.lakshya.aisysdesign.data
 
-enum class StudyTabId(val shortLabel: String, val fullLabel: String) {
-  INTUITION("Intuition", "1. Intuition"),
-  ARCHITECTURE("Architecture", "2. Core & Architecture"),
-  DEEP_DIVE("Deep Dive", "3. Deep Dive & Code"),
-  INTERVIEW("Interview", "4. Interview Drill"),
-  ALL("All", "All Sections"),
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+enum class StudyTabId(
+  val shortLabel: String,
+  val fullLabel: String,
+  val isOptional: Boolean = false,
+  val defaultMinutes: Int = 10,
+) {
+  FAST_TRACK("Fast Track", "Fast Track", isOptional = false, defaultMinutes = 10),
+  DEEP_DIVE("Deep Dive", "Deep Dive", isOptional = true, defaultMinutes = 16),
+  INTERVIEW("Interview", "Interview Mode", isOptional = true, defaultMinutes = 7),
+  ALL("Full View", "Full View", isOptional = false, defaultMinutes = 0),
 }
 
 data class ArticleSubHeading(
@@ -19,12 +26,15 @@ data class ArticleSection(
   val markdown: String,
   val tab: StudyTabId,
   val subHeadings: List<ArticleSubHeading>,
+  val minutes: Int = 1,
 )
 
 data class ParsedArticle(
   val introMarkdown: String,
   val sections: List<ArticleSection>,
   val availableTabs: List<StudyTabId>,
+  val tierMinutes: Map<StudyTabId, Int>,
+  val totalMinutes: Int,
 )
 
 data class SocraticStep(
@@ -72,6 +82,27 @@ sealed interface SectionBlock {
     val events: List<TimelineEvent>,
     val takeawayMarkdown: String? = null,
   ) : SectionBlock
+  data class Recap(
+    val id: String,
+    val heading: String,
+    val items: List<String>,
+  ) : SectionBlock
+  data class JargonTable(
+    val id: String,
+    val heading: String,
+    val headers: List<String>,
+    val rows: List<List<String>>,
+  ) : SectionBlock
+  data class InlineQuiz(
+    val id: String,
+    val heading: String,
+    val count: Int,
+  ) : SectionBlock
+  data class Calculator(
+    val id: String,
+    val heading: String,
+    val calculatorId: String,
+  ) : SectionBlock
   data class InterviewQaGroup(val items: List<InterviewQAItem>) : SectionBlock
   data class RapidFire(
     val id: String,
@@ -89,26 +120,31 @@ object StudyArticleParser {
   private val nonSlugRegex = Regex("[^\\w\\s-]")
   private val spaceRegex = Regex("\\s+")
 
+  private val explicitTier1Regex = Regex("\\btier\\s*1\\b|fast[-\\s]?track", RegexOption.IGNORE_CASE)
+  private val explicitTier2Regex = Regex("\\btier\\s*2\\b", RegexOption.IGNORE_CASE)
+  private val explicitTier3Regex = Regex("\\btier\\s*3\\b", RegexOption.IGNORE_CASE)
+
   private val interviewTabRegex = Regex(
-    "interview|rapid\\s*fire|quick\\s*recall|canonical\\s*problems|deliverable|socratic\\s*study\\s*prompt|\\bsection\\s*f\\b|\\bsection\\s*g\\b|\\bpart\\s*8\\b",
+    "interview|rapid\\s*fire|quick\\s*recall|canonical\\s*problems|deliverable|socratic\\s*study\\s*prompt|\\bsection\\s*[fg]\\b|\\bpart\\s*8\\b",
     RegexOption.IGNORE_CASE,
   )
   private val deepDiveTabRegex = Regex(
     "deep[-\\s]?dive|failure|production\\s*ai|resume|\\bcode\\b|\\bmechanics\\b|\\bsection\\s*e\\b|\\bpart\\s*[67]\\b",
     RegexOption.IGNORE_CASE,
   )
-  private val intuitionTabRegex = Regex(
-    "build\\s*it\\s*from\\s*zero|quick\\s*summary|topics\\s*to\\s*cover|why\\s*do\\s*we\\s*copy|jargon\\s*translated|\\bsection\\s*a\\b|\\bpart\\s*[12]\\b",
-    RegexOption.IGNORE_CASE,
-  )
-  private val archTabRegex = Regex(
-    "first\\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\\s]?off|decision|choose\\s*your|topologies|synchronous|consistency|\\bcap\\b|pacelc|consistent\\s*hashing|row[-\\s]?oriented|b-tree|how\\s*databases|\\bsection\\s*[bcd]\\b|\\bpart\\s*[345]\\b",
+  private val fastTrackLegacyRegex = Regex(
+    "build\\s*it\\s*from\\s*zero|quick\\s*summary|topics\\s*to\\s*cover|why\\s*do\\s*we\\s*copy|jargon\\s*translated|\\bsection\\s*[abcd]\\b|\\bpart\\s*[12345]\\b|first\\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\\s]?off|decision|choose\\s*your|topologies|synchronous|consistency|\\bcap\\b|pacelc|consistent\\s*hashing|row[-\\s]?oriented|b-tree|how\\s*databases",
     RegexOption.IGNORE_CASE,
   )
 
+  private val fencedBlockRegex = Regex("```([a-z0-9_-]*)\\r?\\n[\\s\\S]*?```", RegexOption.IGNORE_CASE)
+  private val tableDetectRegex = Regex("^\\|.+\\|\\s*\\r?\\n\\|[\\s:|-]+\\|", RegexOption.MULTILINE)
   private val socraticQRegex = Regex("^\\*\\*🤔\\s*(.+?)\\*\\*\\s*$")
   private val layerItemRegex = Regex("^-\\s+\\*\\*([^*:]+):?\\*\\*:?\\s*(.*)$")
   private val timelineItemRegex = Regex("^-\\s+`([^`]+)`\\s*[—–-]\\s*(.+)$")
+  private val recapItemRegex = Regex("^(?:-|\\d+\\.)\\s+(.+)$")
+  private val quizCheckBlockRegex = Regex("```quiz-check\\r?\\n([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
+  private val calcBlockRegex = Regex("```calculator\\r?\\n([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
   private val rapidFireQRegex = Regex("^-\\s+\\*\\*Q:\\s*(.+?)\\*\\*\\s*(.*)$", RegexOption.IGNORE_CASE)
   private val rapidFireARegex = Regex("^\\s*-\\s+\\*\\*A:\\*\\*\\s*(.+)$", RegexOption.IGNORE_CASE)
   private val singleBulletRegex = Regex("^-\\s+(.+)$")
@@ -124,13 +160,69 @@ object StudyArticleParser {
     return md.replace(trailingRuleRegex, "").trim()
   }
 
+  private fun countReadableWords(md: String): Int {
+    val clean = md
+      .replace(Regex("```[\\s\\S]*?```"), " ")
+      .replace(Regex("(?m)^#{1,6}\\s+"), "")
+      .replace(Regex("`([^`]+)`"), "$1")
+      .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+      .replace(Regex("[*_~>|]"), " ")
+      .replace(Regex("\\s+"), " ")
+      .trim()
+    if (clean.isEmpty()) return 0
+    return clean.split(Regex("\\s+")).count { it.isNotEmpty() }
+  }
+
+  private fun estimateSectionMinutes(markdown: String, tab: StudyTabId): Int {
+    val words = countReadableWords(markdown)
+    var codeBlocks = 0
+    var mermaidBlocks = 0
+    var calcBlocks = 0
+    var quizBlocks = 0
+
+    for (m in fencedBlockRegex.findAll(markdown)) {
+      when (m.groupValues[1].lowercase()) {
+        "mermaid" -> mermaidBlocks++
+        "calculator" -> calcBlocks++
+        "quiz-check" -> quizBlocks++
+        else -> codeBlocks++
+      }
+    }
+
+    val tableCount = tableDetectRegex.findAll(markdown).count()
+    val wpm = when (tab) {
+      StudyTabId.DEEP_DIVE -> 130.0
+      StudyTabId.INTERVIEW -> 160.0
+      else -> 220.0
+    }
+    val qaBonus = if (tab == StudyTabId.INTERVIEW) {
+      Regex("(?m)^###\\s+Q\\d+\\s*:").findAll(markdown).count() * 0.75
+    } else 0.0
+    val rapidFireBonus = if (Regex("###\\s+60-Second\\s+Rapid\\s+Fire", RegexOption.IGNORE_CASE).containsMatchIn(markdown)) 1.0 else 0.0
+
+    val mins = (
+      words / wpm +
+        codeBlocks * 3.0 +
+        mermaidBlocks * 1.0 +
+        calcBlocks * 3.0 +
+        quizBlocks * 1.5 +
+        tableCount * 1.0 +
+        qaBonus +
+        rapidFireBonus
+      ).roundToInt()
+
+    return max(1, mins)
+  }
+
   private fun classifyHeading(rawHeading: String, index: Int, total: Int): StudyTabId {
+    if (explicitTier1Regex.containsMatchIn(rawHeading)) return StudyTabId.FAST_TRACK
+    if (explicitTier2Regex.containsMatchIn(rawHeading)) return StudyTabId.DEEP_DIVE
+    if (explicitTier3Regex.containsMatchIn(rawHeading)) return StudyTabId.INTERVIEW
+
     if (interviewTabRegex.containsMatchIn(rawHeading)) return StudyTabId.INTERVIEW
     if (deepDiveTabRegex.containsMatchIn(rawHeading)) return StudyTabId.DEEP_DIVE
-    if (intuitionTabRegex.containsMatchIn(rawHeading)) return StudyTabId.INTUITION
-    if (archTabRegex.containsMatchIn(rawHeading)) return StudyTabId.ARCHITECTURE
-    if (index == 0) return StudyTabId.INTUITION
-    if (index < (total + 1) / 2) return StudyTabId.ARCHITECTURE
+    if (fastTrackLegacyRegex.containsMatchIn(rawHeading)) return StudyTabId.FAST_TRACK
+    if (index < (total + 1) / 2) return StudyTabId.FAST_TRACK
     return StudyTabId.DEEP_DIVE
   }
 
@@ -178,25 +270,45 @@ object StudyArticleParser {
     }
     currentSection?.let { rawSections += it }
 
+    val introMarkdown = stripTrailingRule(introLines.joinToString("\n"))
+
     val sections = rawSections.mapIndexed { idx, (title, secLines) ->
       val md = stripTrailingRule(secLines.joinToString("\n"))
+      val tab = classifyHeading(title, idx, rawSections.size)
       ArticleSection(
         id = slugifyHeading(title),
         title = title,
         markdown = md,
-        tab = classifyHeading(title, idx, rawSections.size),
+        tab = tab,
         subHeadings = extractSubHeadings(md),
+        minutes = estimateSectionMinutes(md, tab),
       )
     }
 
     val presentTabs = sections.map { it.tab }.toSet()
-    val coreOrder = listOf(StudyTabId.INTUITION, StudyTabId.ARCHITECTURE, StudyTabId.DEEP_DIVE, StudyTabId.INTERVIEW)
+    val coreOrder = listOf(StudyTabId.FAST_TRACK, StudyTabId.DEEP_DIVE, StudyTabId.INTERVIEW)
     val availableTabs = coreOrder.filter { it in presentTabs }
 
+    val tierMinutes = mutableMapOf(
+      StudyTabId.FAST_TRACK to 0,
+      StudyTabId.DEEP_DIVE to 0,
+      StudyTabId.INTERVIEW to 0,
+    )
+    sections.forEach { sec ->
+      tierMinutes[sec.tab] = (tierMinutes[sec.tab] ?: 0) + sec.minutes
+    }
+    if (introMarkdown.isNotBlank() && (tierMinutes[StudyTabId.FAST_TRACK] ?: 0) > 0) {
+      tierMinutes[StudyTabId.FAST_TRACK] =
+        (tierMinutes[StudyTabId.FAST_TRACK] ?: 0) + (countReadableWords(introMarkdown) / 220.0).roundToInt()
+    }
+    val totalMinutes = tierMinutes.values.sum()
+
     return ParsedArticle(
-      introMarkdown = stripTrailingRule(introLines.joinToString("\n")),
+      introMarkdown = introMarkdown,
       sections = sections,
       availableTabs = availableTabs,
+      tierMinutes = tierMinutes,
+      totalMinutes = totalMinutes,
     )
   }
 
@@ -312,6 +424,47 @@ object StudyArticleParser {
     return events to takeaway
   }
 
+  private fun tryParseRecap(heading: String, body: String): List<String>? {
+    if (!Regex("3-point\\s*recap|\\brecap\\b", RegexOption.IGNORE_CASE).containsMatchIn(heading)) {
+      return null
+    }
+    val items = body.lines().mapNotNull { line ->
+      recapItemRegex.find(line.trim())?.groupValues?.get(1)?.trim()
+    }
+    return items.takeIf { it.size >= 2 }
+  }
+
+  private fun tryParseJargonTable(heading: String, body: String): Pair<List<String>, List<List<String>>>? {
+    if (!Regex("jargon\\s*table", RegexOption.IGNORE_CASE).containsMatchIn(heading)) {
+      return null
+    }
+    val tableLines = body.lines().map { it.trim() }.filter { it.startsWith("|") }
+    if (tableLines.size < 3) return null
+    fun splitRow(row: String): List<String> =
+      row.trim('|').split("|").map { it.trim() }
+
+    val headers = splitRow(tableLines[0])
+    val rows = tableLines.drop(2).map(::splitRow)
+    return if (rows.isNotEmpty()) headers to rows else null
+  }
+
+  private fun tryParseInlineQuiz(heading: String, body: String): Int? {
+    val m = quizCheckBlockRegex.find(body)
+    if (m == null && !Regex("quick\\s*check", RegexOption.IGNORE_CASE).containsMatchIn(heading)) {
+      return null
+    }
+    if (m == null) return 2
+    val countMatch = Regex("count\\s*:\\s*(\\d+)", RegexOption.IGNORE_CASE).find(m.groupValues[1])
+    return countMatch?.groupValues?.get(1)?.toIntOrNull() ?: 2
+  }
+
+  private fun tryParseCalculator(body: String): String? {
+    val m = calcBlockRegex.find(body) ?: return null
+    val raw = m.groupValues[1].trim()
+    val idMatch = Regex("id\\s*:\\s*([a-z0-9_-]+)", RegexOption.IGNORE_CASE).find(raw)
+    return (idMatch?.groupValues?.get(1) ?: raw.split(Regex("\\s+")).firstOrNull())?.takeIf { it.isNotBlank() }
+  }
+
   private fun tryParseRapidFire(heading: String, body: String): List<RapidFireItem>? {
     if (!Regex("rapid\\s*fire", RegexOption.IGNORE_CASE).containsMatchIn(heading)) {
       return null
@@ -390,6 +543,30 @@ object StudyArticleParser {
         continue
       }
 
+      tryParseRecap(heading, body)?.let { items ->
+        flushQA()
+        blocks += SectionBlock.Recap(slugifyHeading(heading), heading, items)
+        continue
+      }
+
+      tryParseJargonTable(heading, body)?.let { (headers, rows) ->
+        flushQA()
+        blocks += SectionBlock.JargonTable(slugifyHeading(heading), heading, headers, rows)
+        continue
+      }
+
+      tryParseInlineQuiz(heading, body)?.let { count ->
+        flushQA()
+        blocks += SectionBlock.InlineQuiz(slugifyHeading(heading), heading, count)
+        continue
+      }
+
+      tryParseCalculator(body)?.let { calcId ->
+        flushQA()
+        blocks += SectionBlock.Calculator(slugifyHeading(heading), heading, calcId)
+        continue
+      }
+
       tryParseRapidFire(heading, body)?.let { items ->
         flushQA()
         blocks += SectionBlock.RapidFire(slugifyHeading(heading), heading, items)
@@ -414,11 +591,8 @@ object StudyArticleParser {
 
   fun stripMarkdownForSpeech(markdown: String): String {
     var text = markdown
-    // Remove mermaid and fenced code blocks so TTS reads cleanly
     text = text.replace(Regex("```[\\s\\S]*?```"), " Code example omitted. ")
-    // Replace markdown links [label](url) -> label
     text = text.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
-    // Strip formatting characters
     text = text.replace(Regex("(?m)^#{1,6}\\s+"), "")
     text = text.replace(Regex("(?m)^>\\s*"), "")
     text = text.replace(Regex("(?m)^[-*+]\\s+"), "")

@@ -1,150 +1,139 @@
-# Content Authoring & Teaching Guidelines ("Experienced Teacher" Blueprint)
+# Content Authoring & Teaching Guidelines (3-Tier Blueprint)
 
-Use this guide whenever populating or upgrading **Fundamentals (`src/content/fundamentals/fund-XX.md`)** or **Study Sessions (`src/content/sessions/session-XX.md`)**.
+Use this guide whenever authoring or upgrading **Fundamentals (`src/content/fundamentals/fund-XX.md`)** or **Study Sessions (`src/content/sessions/session-XX.md`)**.
 
 ---
 
-## 1. Core Persona & Teaching Philosophy
+## 1. Core Persona & Teaching Rules
 
-Write every topic as a **patient, experienced senior staff engineer and teacher** who is mentoring a smart engineer ahead of high-stakes AI and distributed systems design interviews. **Assume the reader is smart but has never seen this concept before.** Build understanding from zero first, then climb to interview depth:
+Write every article for **a beginner who wants to go fast**, using plain, everyday language first while teaching **every technical term by the end**:
 
-0. **Basics Before Brilliance (Build It From Zero):** Before any jargon, golden rule, or interview angle, explain *what problem exists* and *why the obvious solution fails* in plain, everyday language. Use the **Socratic method** where it helps: ask the reader a guiding question, let them think, then answer it, so they "discover" the concept themselves before it is named.
-1. **Analogy First, Jargon Second:** Never introduce a distributed systems or AI term (*Linearizability, Quorum, Consistent Hashing, Write Amplification, B-Tree, LSM-Tree, Idempotency, Backpressure, KV-Cache, Speculative Decoding*) without first comparing it to a familiar real-world situation. **Invent a fresh, domain-accurate analogy for each concept** rather than reusing the same restaurant or library analogy across multiple files.
-2. **Walk Through Concrete Scenarios ("Alice & Bob"):** Don't just define a rule in the abstract. Show what happens step by step at `12:00:01.000 PM` when Alice clicks a button, a node crashes at `12:00:01.200 PM`, and Bob reads the data at `12:00:01.500 PM`.
-3. **Show the Numbers & Ground in Real Engines:** Replace vague words like *"fast"*, *"big"*, or *"many"* with concrete, memorable numbers (e.g., *"`0.5ms` in Redis vs `150ms` cross-region"*, *"100M 768-d float32 vectors = `~307 GB` raw + HNSW graph overhead = `~450 GB` RAM"*). Anchor mechanics in real production systems (e.g., how **DynamoDB, Kafka, RocksDB, Qdrant, or vLLM** actually implement it under the hood) rather than generic theory.
-4. **Tie Back to Production AI & Resume Projects Selectively:** Connect every concept to production AI systems (RAG pipelines, Vector DBs, Agent orchestration, LLM serving, Evals). Where architectural fit is genuine, anchor the example to **1 or 2** of Lakshya's 6 flagship projects below. **Never force an unnatural connection**—pick only the project where the underlying engineering pattern truly applies:
+1. **Start From the Problem, Not a Term:** Open with a concrete scenario where the concept is missing and something visibly hurts. Never open with jargon or textbook definitions.
+2. **Ask 3–5 Guiding Questions & Name It Last:** Walk the reader through 3–5 Socratic steps (`**🤔 Question N: ...**` → short plain answer) so they "discover" the fix before you reveal the official technical name at the end.
+3. **Close the Beginner Section With 3 Explanations:**
+   - **One Line (Explain to a 12-Year-Old):** Everyday words only; zero technical jargon.
+   - **One Paragraph (Explain to a Non-Backend Engineer):** Plain flow with light terms explained inline.
+   - **Engineer Version:** Precise architectural definition using accurate terminology.
+4. **One Running Example Product for Every Number:** Pick **one concrete example product** at the top of the article (for example, *"an internal AI support assistant for a 50,000-employee bank"*) and derive **every single number** across Tiers 1, 2, and 3 from that same product so math compounds logically instead of shifting examples.
+5. **Short Analogies + Where Each Analogy Breaks:** Keep every analogy to **1–2 crisp sentences**, never a sprawling multi-paragraph story. Immediately follow every analogy with a single line starting with `**Where the analogy breaks:**` explaining what the real system does differently.
+6. **Define Every New Term on First Appearance in Each Section:** Define each technical term in plain English the first time it appears in **each tier** (use full plain-language definitions in Tier 1, and brief parenthetical reminders on first appearance in Tiers 2 and 3 so readers jumping directly to Deep Dive or Interview Mode never get lost).
+7. **Never Invent Statistics:** Do not cite unverified percentages or claims like *"80% of teams fail at..."*. Use qualitative wording (*"most teams"*) or explicitly labeled back-of-the-envelope assumptions tied to your running example product.
+8. **Interactive Formula-Synced Calculators (Wherever Applicable):** Whenever the topic has a core mathematical formula with competing constraints (such as compute vs. KV-cache memory, RPM vs. TPM, or shard RAM vs. shard QPS), include a `` ```calculator `` block in Tier 2 whose formulas and defaults match the runnable Python code 1:1 and explicitly highlight **which limit is binding**.
+9. **Zero Placeholders:** Never write `# TODO`, `# ... rest of implementation`, or stub functions.
 
-### Reference Projects (Select Only 1–2 Relevant Per File)
+### Reference Projects (Select Only 1–2 Relevant Per Article for Tier 3)
 
 **AI Engineer | Deloitte USI | Aug 2025 – Present**
 * **Multi-Agent Orchestration for Customer Support** *(Gemini, Google ADK, Vertex AI RAG Engine, Pub/Sub, GKE, FastAPI, LLMOps, Evals)*
-  * *Architecture:* Production multi-agent system on Vertex AI Agent Engine using Google ADK, deployed on GKE with a FastAPI orchestrator service covering intent classification, task routing to specialized sub-agents, and response synthesis. Cut response time from 24–48 hours to near-instantaneous ($1.3M+ annual savings).
-  * *Best fit for:* Async queues (Pub/Sub), orchestration state, retries/idempotency, rate limiting, circuit breakers, agent guardrails, tail latency, and evaluation pipelines.
+  * *Architecture:* Production multi-agent system on Vertex AI Agent Engine using Google ADK, deployed on GKE with a FastAPI orchestrator covering intent classification, task routing to specialized sub-agents, and response synthesis. Cut response time from 24–48 hours to near-instantaneous (`$1.3M+` annual savings).
+  * *Best fit for:* Async queues, orchestration state, retries/idempotency, rate limiting, caching, token budgets, tail latency, and eval pipelines.
 * **Internal Asset Discovery Chatbot** *(ChromaDB, LangGraph, LangChain, Vision LLMs, Streamlit)*
-  * *Architecture:* RAG-powered internal search over presentation libraries. Pipeline converts slides to images, generates structured LLM descriptions per slide, and indexes them with rich metadata in ChromaDB for semantic + metadata querying.
-  * *Best fit for:* Vector indexing (HNSW/IVF), hybrid search, chunking/embedding pipelines, metadata filtering, cache invalidation, and ingestion idempotency.
+  * *Architecture:* RAG-powered internal search over presentation libraries. Converts slides to images, generates structured LLM descriptions per slide, and indexes them with rich metadata in ChromaDB for semantic + metadata querying.
+  * *Best fit for:* Vector indexing (HNSW/IVF), hybrid search, chunking/embedding pipelines, metadata filtering, RBAC cache partitioning, and ingestion idempotency.
 
 **Data Scientist | Network18 | June 2023 – July 2025**
 * **Real-Time Financial News Intelligence Pipeline** *(Hugging Face Transformers, Vertex AI Auto Scheduler, BeautifulSoup, BigQuery, Power BI, Python)*
-  * *Architecture:* Automated scraping and NLP pipeline ingesting 600+ articles daily from 12+ sources on an hourly schedule, extracting financial entities via a multilingual Transformer NER model (80–90% F1-score) with parallel processing and post-NER deduplication/cleaning into BigQuery.
-  * *Best fit for:* Batch vs. stream scheduling, deduplication, idempotent ingestion, worker parallelism, OLAP storage (BigQuery), and throughput optimization.
+  * *Architecture:* Automated scraping and NLP pipeline ingesting `600+` articles daily from `12+` sources on an hourly schedule, extracting financial entities via a multilingual Transformer NER model (`80–90%` F1-score) with parallel processing and post-NER deduplication into BigQuery.
+  * *Best fit for:* Batch vs. stream scheduling, burst worker sizing, multilingual token economics, encoder vs. decoder latency, and OLAP storage.
 * **AI Video Repurposing Engine** *(Gemini API, Prompt Engineering, FastAPI, moviepy, Docker, Google Cloud Run, Streamlit)*
-  * *Architecture:* Containerized LLM video processing pipeline on Cloud Run that analyzes long-form video, selects high-value segments (~84% precision), and cuts clips automatically—reducing manual editing effort by ~85%.
-  * *Best fit for:* Long-running async jobs, claim-check pattern (blob storage + task pointers), serverless cold starts/autoscaling, and multimodal token budgeting.
+  * *Architecture:* Containerized LLM video processing pipeline on Cloud Run that analyzes long-form video, selects high-value segments (`~84%` precision), and cuts clips automatically—reducing manual editing effort by `~85%`.
+  * *Best fit for:* Long-running async jobs, claim-check pattern, Cloud Run cold starts/autoscaling, and multimodal token budgeting.
 * **Sales Intelligence RAG Platform** *(RAG, Web Scraping, Gemini, Streamlit, Docker, Cloud Run)*
   * *Architecture:* GenAI market intelligence tool combining live web scraping, PDF RAG chat, and financial summarization integrated into the internal CMS portal, cutting pre-call research from hours to minutes.
-  * *Best fit for:* Low-latency RAG retrieval, prompt caching, context-window management, and multi-source data fusion.
+  * *Best fit for:* Low-latency RAG retrieval, singleflight coalescing, prompt prefix caching, and context-window management.
 * **Enterprise Reporting Automation Pipeline** *(PySpark, Microsoft Fabric, BigQuery, Vertex AI, Selenium, BeautifulSoup, pywinauto)*
-  * *Architecture:* End-to-end distributed data pipelines automating cross-department advertiser analysis, opportunity tracking, and KPI dashboards—saving 3,500+ man-hours annually.
-  * *Best fit for:* Distributed data partitioning, shuffle bottlenecks, fault-tolerant ETL, and data warehouse schema design.
+  * *Architecture:* End-to-end distributed data pipelines automating cross-department advertiser analysis, opportunity tracking, and KPI dashboards—saving `3,500+` man-hours annually.
+  * *Best fit for:* Distributed partitioning, shuffle bottlenecks, fault-tolerant ETL, and warehouse schema design.
 
 ---
 
-## 2. Standard 8-Part Article Structure
+## 2. Standard 3-Tier Article Structure
 
-Every Fundamental (`fund-XX.md`) or Session (`session-XX.md`) file must follow this 8-part structure so it scans cleanly in the portal. The order is deliberate: **simple → intuitive → technical → interview-ready.**
+Every Fundamental (`fund-XX.md`) or Session (`session-XX.md`) follows this exact **3-Tier structure**, mapping directly to the portal's **Blue / Teal / Purple** Reading Path Bar and left-side headings outline.
 
-### Part 1: Title, Prerequisites & Plain-English Summary (`> Blockquote`)
-* Start with `# Title` (Note: `MarkdownArticle.tsx` hides `h1` because the page header renders the title, so always follow `# Title` immediately with a `>` blockquote summary).
-* Keep this light. It is a welcome mat, not a cheat sheet. Inside the blockquote, include **2 crisp bullet points**:
-  * **Prerequisites:** 2–3 foundational concepts to know first (and a 1-line, jargon-free reminder of what they mean).
-  * **Plain-English Core:** What this topic solves in one sentence a non-engineer could follow.
-* Do **not** put the golden rule or interview framing here. Those land in Part 3, once the reader actually understands the idea.
-
-### Part 2: Build It From Zero (Basics + Socratic Walkthrough)
-This is the most important part for first-time learners. **No jargon is allowed until the very end of this part.**
-* **Start With the Problem, Not the Term:** Describe a simple world where this concept doesn't exist yet (e.g., "You have one database server and it's getting slow..."). Make the pain obvious in everyday words.
-* **Socratic Ladder (3–5 questions):** Guide the reader to the solution through a chain of questions, each followed by a short, plain answer:
-  * Format each step as a bold question followed by its answer, e.g. **🤔 What's the simplest thing you could try?** → answer.
-  * Typical flow: *naive solution* → *"What breaks when traffic grows 10× / a machine dies / two users act at once?"* → *a smarter fix* → *"What new problem does that create?"* → *the production technique*.
-  * Questions must feel natural, never quiz-like or condescending. Skip the ladder only if the concept is genuinely trivial; then use a 3-step "naive → breaks → fix" narrative instead.
-* **Name It Last:** Only after the reader has "invented" the idea, reveal the official term: *"What you just designed is called **Consistent Hashing**."*
-* **Explain-It-in-Layers Close:** End with three escalating explanations:
-  * **One line (explain to a 12-year-old):** No technical words at all.
-  * **One paragraph (explain to a non-backend engineer):** Light technical words, each defined inline.
-  * **Engineer version:** The precise definition using correct terminology, setting up Part 3.
-* **For `session-XX.md`:** Open with *"What are we actually building, and why is it hard?"*. Describe the product as a user experiences it, then use 2–3 Socratic questions to surface the core scaling/AI challenges (e.g., *"What happens when 10,000 users ask the LLM at the same second?"*) before any requirements or math.
-
-### Part 3: First Principles, Analogies, Interview Framing & Capacity Math
-* Open with a `>` callout containing:
-  * **Why Interviewers Care:** Why this makes or breaks an AI System Design interview.
-  * **The 10-Second Mental Model:** The golden rule to remember under pressure (now meaningful, because Part 2 built the intuition).
-* **For `fund-XX.md` (Fundamentals):**
-  * Break down foundational concepts one by one (`### 1. Concept Name — "The Everyday Analogy"`).
-  * Walk through a timestamped story so the reader *feels* the problem before seeing the engineering solution.
-  * Include a **"Back-of-the-Envelope Rule of Thumb"** showing how to estimate memory, latency, or throughput for this component in 15 seconds.
-* **For `session-XX.md` (System Design Case Studies):**
-  * Define **Functional & Non-Functional Requirements** (latency SLAs, availability vs. consistency, scale).
-  * Show full **Capacity & Scale Estimations** (DAU, average/peak QPS, token throughput, vector RAM sizing, and storage math).
-
-### Part 4: Visual Architecture / Concept Blueprint (`mermaid`)
-* Walk the reader through the flow with numbered steps (`1 → 2 → 3`) **right above** the diagram.
-* Include at least one clean `mermaid` diagram (`flowchart TD` or `flowchart LR`) mapping the data flow, failure recovery, or decision tree.
-
-### Part 5: Side-by-Side Comparison / Trade-Off Table
-* Use a Markdown table (rendered by `TradeoffTable.tsx`) comparing the major architectural options.
-* Always include an actionable **"When to Pick / Winner"** column and a **"Watch Out For (The Trap)"** column so trade-offs are easy to vocalize in an interview.
-
-### Part 6: Deep-Dive Mechanics & Production Failure Analysis
-* **Under-the-Hood Tricks:** Explain the math and edge cases that separate a Junior answer from a Senior Staff answer (e.g., `R + W > N` quorum math, Virtual Nodes on a hash ring, Hot Keys, Write Amplification, Outbox Pattern, Claim-Check Pattern, HNSW `efSearch` vs. recall trade-offs).
-* **Failure Modes in Production:** Explicitly detail **2 production failure modes** (e.g., split-brain, thundering herd, OOM on vector index rebuild, poison pill messages in Pub/Sub), how to detect them via metrics, and the exact mitigation.
-
-### Part 7: Production AI & Resume Tie-In (With Complete Code)
-* Show how this pattern operates inside modern AI infrastructure and **1–2 genuinely relevant resume projects** (from Deloitte or Network18).
-* Include a **complete, runnable-style Python, SQL, or Redis snippet** (25–45 lines) with heavy inline comments explaining *why* each line exists.
-* **Zero Placeholders:** Never write `# TODO` or `# ... rest of implementation here`. Write the actual retry loop, Redis Lua script, async lock, or SQL query.
-
-### Part 8: Common Interview Questions, Follow-Up Probes & Quick Recall
-* Include **at least 3 high-signal interview questions** (1 foundational, 1 failure/edge-case, 1 AI-scale trade-off).
-* Format each question as a three-part coaching block:
-  * **What the interviewer is testing:** 1 sentence revealing the interviewer's hidden signal.
-  * **How to answer simply:** A `> "..."` blockquote written in natural, first-person spoken English ready to say word-for-word.
-  * **Likely Follow-Up Probe ("The Double-Click"):** The follow-up question a senior interviewer will ask next to test your depth, plus a crisp 2-sentence answer.
-* **End with a `### 60-Second Rapid Fire (Self-Check)` block:** 3 ultra-short bulleted Q&As (1 line each) to lock in retention after reading.
+### Header: Title & Intro Callout (`> Blockquote`)
+* Start with `# Title` (note: the web reader renders the page title separately, so follow `# Title` immediately with a `>` blockquote).
+* Inside the `>` blockquote, include **3 crisp bullets**:
+  * **Prerequisites:** `2–3` foundational ideas, each with a 1-line plain reminder.
+  * **Plain-English Core:** What this topic solves in one jargon-free sentence.
+  * **Running Example Product:** The single product used for every number in the article.
 
 ---
 
-## 3. Formatting, UI Component & Anti-Laziness Rules
+### Tier 1 · Fast Track (~10 min · Blue)
+Use H2 heading: `## Tier 1 · Fast Track: <Short Topic Name>`
 
-To ensure every file renders cleanly in the Next.js study portal (`MarkdownArticle.tsx`, `MermaidDiagram.tsx`, `TradeoffTable.tsx`):
-
-1. **Headings:**
-   * Use `##` for the 8 main parts (renders with a bottom border and anchor slug).
-   * Use `###` for sub-sections and individual interview questions.
-2. **Callouts (`>`):**
-   * Blockquotes (`>`) render as flat tinted callout boxes. Use them for **Quick Summaries**, **Golden Rules**, and **Spoken Interview Answers**.
-3. **Mermaid Diagrams (`MermaidDiagram.tsx`):**
-   * Only use `flowchart TD` or `flowchart LR`.
-   * **Always wrap node labels in double quotes** if they contain parentheses, slashes, colons, or line breaks:
-     * Good: `NodeA["Leader DB\n(Handles All Writes)"]`
-     * Bad: `NodeA[Leader DB (Handles All Writes)]`
-   * **Never use parentheses inside edge labels (`|...|`):** Use hyphens instead:
-     * Good: `NodeA -->|Step 1 - Sync Write| NodeB`
-     * Avoid: `NodeA -->|Step 1 (Sync Write)| NodeB`
-4. **Inline Code & Code Blocks:**
-   * Wrap technical metrics, config keys, complexities, formulas, and SQL/Redis commands in single backticks (e.g., `` `R + W > N` ``, `` `SET key val NX EX 30` ``, `` `O(log N)` ``, `` `<150ms` ``) so they render as highlighted pills.
-   * Use fenced multi-line code blocks with `python`, `sql`, `bash`, or `text`.
-5. **Anti-Laziness & Completeness Guardrails:**
-   * **Never truncate or summarize Parts 2, 6, 7, or 8** to save output tokens. Every part must be written at full depth.
-   * **No hand-waving in code:** Code snippets must demonstrate real mechanics (e.g., idempotency keys, exponential backoff with jitter, token bucket math), not empty wrapper functions.
-6. **Prose & Specificity Guardrails:**
-   * **No unsourced statistics or invented percentages:** Never claim e.g. *"80% of candidates..."* without a real source; use qualitative phrasing (*"most candidates"*) or back-of-the-envelope examples explicitly labeled as assumptions.
-   * **No dramatic one- or two-word fragment sentences:** Merge punchy fragments (e.g. *"Nothing pages. All green."*) into complete, natural sentences.
-   * **Avoid filler intensifiers:** Skip phrases like *"real failure modes"*, *"plain-English truth"*, and *"really testing"* in headings and callouts.
+1. **Beginner Explanation (MUST stay under `900` words total):**
+   * `### The Problem` — Plain-English story showing why the naive approach hurts on your running example product. No technical jargon yet.
+   * `### Socratic Ladder: Discovering <Concept>` — `3–5` bold guiding questions (`**🤔 Question 1: ...**`) followed by short plain answers.
+   * `### Naming What You Just Invented` — Reveal the official technical terms mapped back to the steps the reader just discovered.
+   * `### Explain It in Layers` — Three bullets:
+     * `- **One Line (Explain to a 12-Year-Old):** ...`
+     * `- **One Paragraph (Explain to a Non-Backend Engineer):** ...`
+     * `- **Engineer Version:** ...`
+2. **`### 3-Point Recap`** — Exactly `3` crisp bullet points summarizing the core takeaway.
+3. **`### Quick Check (2 Questions)`** — Include the interactive fenced block so the portal embeds the 2 Fast-Track questions inline with immediate per-option feedback and trap labels (backed by `src/data/quizzes.json` with `"tier": "fast-track"`):
+   ````markdown
+   ```quiz-check
+   count: 2
+   ```
+   ````
+4. **`### Visual Blueprint`** — Numbered steps (`1 → N`) directly above one clean `mermaid` diagram (`flowchart TD` or `flowchart LR`).
+5. **`### Jargon Table`** — Markdown table mapping plain English to every technical term taught in Tier 1:
+   ```markdown
+   | Plain-English Idea | Technical Term | 1-Line Definition |
+   | :--- | :--- | :--- |
+   ```
+6. **`### 60-Second Rapid Fire`** — Exactly `3` ultra-short Q&As (`- **Q: ...**` / `  - **A:** ...`) to lock in retention before moving on.
 
 ---
 
-## 4. Pre-Publish Quality Checklist
+### Tier 2 · Deep Dive (Optional, ~15–20 min · Teal)
+Use H2 heading: `## Tier 2 · Deep Dive: <Short Topic Name>`
 
-Before completing any markdown file, verify:
+Remember: define any technical term briefly on first appearance inside Tier 2 for readers who jump straight here.
 
-- [ ] Could an engineer learning this concept for the first time understand every paragraph without Googling a single term?
-- [ ] Does Part 1 stay light, with only prerequisites and a plain-English core inside a `>` blockquote?
-- [ ] Does Part 2 start from the problem in everyday language, walk a 3–5 step Socratic ladder (naive → breaks → fix), name the concept only at the end, and close with the 3-layer explanation?
-- [ ] Does Part 3 open with "Why Interviewers Care" and the 10-second mental model *after* the intuition is built?
-- [ ] Does every concept use a fresh analogy, a timestamped step-by-step scenario, and concrete numbers grounded in real tools (Kafka, Redis, DynamoDB, Qdrant, vLLM)?
-- [ ] Are all Mermaid node labels wrapped in `"..."` and all edge labels `|...|` free of parentheses?
-- [ ] Does Part 6 cover both under-the-hood math AND "What Breaks at 2 AM" production failure modes?
-- [ ] Does Part 7 connect naturally to AI Systems and 1–2 relevant Deloitte/Network18 projects with a complete, placeholder-free code snippet?
-- [ ] Does Part 8 include 3 spoken-English interview answers, follow-up probes, and a 60-second rapid-fire self-check?
-- [ ] Have 3–4 scenario-based MCQs (`src/data/quizzes.json`) been added for this `sourceId` with concrete production numbers, per-option `trapLabel` + `explanation`, and a 1-line `takeaway`?
+1. **`### The Numbers Behind Each Step`** — Walk through the mechanics and step-by-step math using **only the running example product**. Every concept uses a **short analogy (1–2 sentences)** followed immediately by `**Where the analogy breaks:** ...`. Include a brief timestamped trace if helpful to illustrate race conditions or burst failures.
+2. **`### Live Calculator`** *(include wherever math/trade-off sizing applies)* — Embed the formula-synced calculator card:
+   ````markdown
+   ```calculator
+   id: <calculator-id>
+   ```
+   ````
+3. **`### Trade-Off Table`** — Markdown table comparing design choices with **`When to Pick / Winner`** and **`Watch Out For (The Trap)`** columns.
+4. **`### Production Failure Stories`** — Exactly `2` production failures (`#### Failure 1: ...`, `#### Failure 2: ...`), each structured with:
+   * What happens in production (concrete numbers on the running example product or realistic incident).
+   * **Detection:** Exact metrics/alerts that catch it.
+   * **Fixes:** Actionable engineering mitigations.
+5. **`### Complete Runnable Code (Python)`** — **Between `25` and `45` lines** (strictly verified by the audit script). Zero placeholders, runnable standalone with `python3`, heavy inline comments explaining *why*, and **exact formula + default parity** with the Live Calculator above.
+
+---
+
+### Tier 3 · Interview Mode (Optional, ~5–10 min · Purple)
+Use H2 heading: `## Tier 3 · Interview Mode: <Short Topic Name>`
+
+1. **`### Why Interviewers Care`** — Open with a `>` blockquote containing:
+   * **Why Interviewers Care:** What signal separates a senior/staff candidate here.
+   * **The 10-Second Mental Model:** One memorable sentence to anchor under pressure.
+2. **`### Real-World Project Tie-Ins`** — `1–2` genuinely relevant Deloitte or Network18 projects explaining how the exact pattern operated in production and how to defend it at `100×` scale.
+3. **3 Practice Questions (`### Q1: ...`, `### Q2: ...`, `### Q3: ...`)** — 1 foundational, 1 failure/edge-case, 1 AI-scale trade-off. Each formatted as:
+   * `- **What the interviewer is testing:**` 1 sentence on the hidden signal.
+   * `- **How to answer simply:**` followed by a `> "..."` blockquote written in natural spoken English ready to say aloud.
+   * `- **Likely Follow-Up Probe:**` the double-click question + crisp 2-sentence answer.
+
+---
+
+## 3. Formatting, Diagram & Audit Rules
+
+1. **Mermaid Diagrams (`MermaidDiagram.tsx` & Android `WebView`):**
+   * Use only `flowchart TD` or `flowchart LR`.
+   * **Always wrap node labels in double quotes** if they contain parentheses, slashes, colons, or `\n`:
+     * Good: `NodeA["1. Prefill\nCompute-Bound"]`
+     * Bad: `NodeA[1. Prefill (Compute-Bound)]`
+   * **Never use parentheses inside edge labels (`|...|`):** Use hyphens instead (`|Step 1 - Sync Write|`).
+2. **Inline Code & Pills:** Wrap config keys, formulas, latencies, and commands in single backticks (e.g. `` `TTFT` ``, `` `R + W > N` ``, `` `SET NX EX` ``) so Active Recall cloze mode can mask them cleanly.
+3. **Automated Audit:** Before committing any migrated article, run:
+   ```bash
+   node scripts/audit-articles.mjs src/content/fundamentals/fund-XX.md
+   ```
+   Confirm `0` errors: beginner explanation `< 900` words, code block `25–45` lines, all 3 tiers present, `2` Fast-Track quiz questions in `src/data/quizzes.json` with `"tier": "fast-track"`, and Python snippet executes cleanly with `python3`.

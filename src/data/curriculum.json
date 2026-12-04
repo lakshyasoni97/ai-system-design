@@ -606,7 +606,7 @@
           "number": 21,
           "title": "LLM Inference Fundamentals: Tokens, Prefill vs Decode & Memory-Bound Math",
           "projectTieIn": "Gemini API usage across every project (cost + latency reasoning)",
-          "estimatedReadTime": "15 min",
+          "estimatedReadTime": "10m fast · 34m full",
           "phase": 1,
           "week": 2,
           "priority": "core",

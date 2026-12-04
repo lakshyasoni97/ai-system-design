@@ -32,6 +32,8 @@ import {
   RefreshCw,
   CalendarDays,
   Type,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import curriculumData from "@/data/curriculum.json";
 import projectsData from "@/data/projects.json";
@@ -39,6 +41,8 @@ import flashcardsData from "@/data/flashcards.json";
 import problemsData from "@/data/problems.json";
 import { useProgress } from "./ProgressProvider";
 import { useTheme } from "./ThemeProvider";
+import { useFocusMode } from "./FocusModeContext";
+import { getTierTheme } from "@/lib/tierTheme";
 import CloudSyncModal from "./CloudSyncModal";
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {
@@ -75,6 +79,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [readProgress, setReadProgress] = useState<number>(0);
 
   const isArticlePage = /^\/(roadmap|fundamentals)\/[^/]+/.test(pathname);
+  const { isFocusMode, toggleFocusMode, activeTier, articleTitle } = useFocusMode();
+  const focusActive = isFocusMode && isArticlePage;
+  const activeTierTheme = getTierTheme(activeTier);
 
   useEffect(() => {
     if (!isArticlePage) {
@@ -122,7 +129,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       window.removeEventListener("resize", updateProgress);
       observer?.disconnect();
     };
-  }, [pathname, isArticlePage]);
+  }, [pathname, isArticlePage, focusActive, activeTier]);
 
   useEffect(() => {
     try {
@@ -731,17 +738,19 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Persistent Sidebar */}
-      <aside
-        className={`hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col transition-all duration-200 ${
-          collapsed ? "lg:w-0 -translate-x-full overflow-hidden" : "lg:w-64 translate-x-0"
-        }`}
-      >
-        {sidebarContent}
-      </aside>
+      {/* Desktop Persistent Sidebar (hidden in Focus Mode) */}
+      {!focusActive && (
+        <aside
+          className={`hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col transition-all duration-200 ${
+            collapsed ? "lg:w-0 -translate-x-full overflow-hidden" : "lg:w-64 translate-x-0"
+          }`}
+        >
+          {sidebarContent}
+        </aside>
+      )}
 
       {/* Mobile Drawer Overlay */}
-      {mobileOpen && (
+      {!focusActive && mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
             className="fixed inset-0 bg-background/80 backdrop-blur-sm"
@@ -756,10 +765,70 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       {/* Main Content Area + Top Command Bar */}
       <div
         className={`flex flex-1 flex-col transition-all duration-200 ${
-          collapsed ? "lg:pl-0" : "lg:pl-64"
+          focusActive || collapsed ? "lg:pl-0" : "lg:pl-64"
         }`}
       >
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6">
+        {focusActive ? (
+          <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-border bg-background/90 px-4 backdrop-blur-md sm:px-6">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={toggleFocusMode}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:border-primary/40 transition-colors cursor-pointer shrink-0"
+                title="Exit Focus Mode (F or Esc)"
+              >
+                <Minimize2 className="h-3.5 w-3.5 text-primary" />
+                <span>Exit Focus</span>
+              </button>
+              {articleTitle && (
+                <span className="truncate font-mono text-xs text-muted-foreground">
+                  {articleTitle}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={cycleFontScale}
+                className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Adjust reading font size"
+              >
+                <Type className="h-3.5 w-3.5 text-primary" />
+                <span className="font-semibold text-[11px]">
+                  {fontScale === "sm" ? "1x" : fontScale === "md" ? "1.1x" : "1.2x"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                className="rounded-lg border border-border bg-card p-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                aria-label="Toggle color theme"
+              >
+                {resolvedTheme === "dark" ? (
+                  <Sun className="h-3.5 w-3.5 text-foreground" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 text-foreground" />
+                )}
+              </button>
+            </div>
+
+            <div
+              role="progressbar"
+              aria-label="Article reading progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(readProgress)}
+              className="pointer-events-none absolute bottom-0 left-0 right-0 h-1 bg-border/40 overflow-hidden"
+            >
+              <div
+                className={`h-full transition-[width] duration-75 ease-out ${activeTierTheme.progressBar}`}
+                style={{ width: `${readProgress}%` }}
+              />
+            </div>
+          </header>
+        ) : (
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile Open Button */}
             <button
@@ -882,6 +951,20 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               </span>
             </button>
 
+            {/* Focus Mode Quick Toggle on Article Pages */}
+            {isArticlePage && (
+              <button
+                type="button"
+                onClick={toggleFocusMode}
+                className="hidden sm:flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
+                title="Enter distraction-free Focus Mode (Shortcut: F)"
+                aria-label="Enter Focus Mode"
+              >
+                <Maximize2 className="h-3.5 w-3.5 text-primary" />
+                <span>Focus</span>
+              </button>
+            )}
+
             {/* Theme Toggle Button */}
             <button
               type="button"
@@ -908,19 +991,25 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               className="pointer-events-none absolute bottom-0 left-0 right-0 h-1 bg-border/40 overflow-hidden"
             >
               <div
-                className="h-full bg-primary transition-[width] duration-75 ease-out"
+                className={`h-full transition-[width] duration-75 ease-out ${activeTierTheme.progressBar}`}
                 style={{ width: `${readProgress}%` }}
               />
             </div>
           )}
         </header>
+        )}
 
-        <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 max-w-7xl w-full mx-auto min-w-0 pb-20 lg:pb-8">
+        <main
+          className={`flex-1 px-3 py-4 sm:px-6 sm:py-6 lg:px-8 max-w-7xl w-full mx-auto min-w-0 ${
+            focusActive ? "pb-12" : "pb-20 lg:pb-8"
+          }`}
+        >
           {children}
         </main>
       </div>
 
-      {/* Sticky Mobile Bottom Navigation Bar (< lg) */}
+      {/* Sticky Mobile Bottom Navigation Bar (< lg, hidden in Focus Mode) */}
+      {!focusActive && (
       <nav
         aria-label="Mobile Navigation"
         className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur-md lg:hidden px-2 py-1.5 shadow-lg flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))]"
@@ -962,6 +1051,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           <span className="text-[11px] mt-0.5 leading-none">More</span>
         </button>
       </nav>
+      )}
 
       {/* Global Command Palette Modal */}
       {commandPaletteOpen && (

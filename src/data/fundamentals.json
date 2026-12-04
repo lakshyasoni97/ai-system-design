@@ -88,7 +88,7 @@
       "id": "fund-06",
       "number": 6,
       "title": "Caching & Rate Limiting Fundamentals",
-      "readTime": "13 min",
+      "readTime": "10m fast · 32m full",
       "aiTieIn": "Prompt/semantic caches, TPM quotas, per-tenant fairness",
       "status": "written",
       "topics": [
@@ -106,7 +106,7 @@
       "id": "fund-07",
       "number": 7,
       "title": "Back-of-the-Envelope Estimation Toolkit",
-      "readTime": "14 min",
+      "readTime": "10m fast · 32m full",
       "aiTieIn": "Tokens/sec, GPU RAM, vector index size, cost per 1k requests and cost per resolved task",
       "status": "written",
       "topics": [

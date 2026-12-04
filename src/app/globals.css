@@ -34,6 +34,14 @@
     --scrollbar-track: #f8f9fb;
     --scrollbar-thumb: #cbd5e1;
     --scrollbar-thumb-hover: #94a3b8;
+
+    /* 3-Tier Study Palette (Blue = Fast Track, Teal = Deep Dive, Purple = Interview) */
+    --tier-fast: 217 91% 50%;            /* #2563eb blue-600 */
+    --tier-fast-bg: 214 95% 93%;         /* #dbeafe */
+    --tier-deep: 175 84% 32%;            /* #0d9488 teal-600 */
+    --tier-deep-bg: 167 85% 91%;         /* #ccfbf1 */
+    --tier-interview: 271 81% 56%;       /* #9333ea purple-600 */
+    --tier-interview-bg: 270 95% 94%;    /* #f3e8ff */
   }
 
   .dark {
@@ -61,6 +69,14 @@
     --scrollbar-track: #0b0b0e;
     --scrollbar-thumb: #26262c;
     --scrollbar-thumb-hover: #3f3f46;
+
+    /* 3-Tier Study Palette (Dark Mode) */
+    --tier-fast: 217 91% 65%;            /* #60a5fa blue-400 */
+    --tier-fast-bg: 224 64% 20%;
+    --tier-deep: 173 80% 50%;            /* #2dd4bf teal-400 */
+    --tier-deep-bg: 175 64% 16%;
+    --tier-interview: 270 91% 73%;       /* #c084fc purple-400 */
+    --tier-interview-bg: 272 54% 20%;
   }
 }
 
