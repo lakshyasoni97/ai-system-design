@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.lakshya.aisysdesign.data.ContentSyncUiState
 import dev.lakshya.aisysdesign.data.GitHubContentSyncClient
+import dev.lakshya.aisysdesign.data.ModuleExportItem
+import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.PortalCatalog
 import dev.lakshya.aisysdesign.data.PortalRepository
 import dev.lakshya.aisysdesign.data.ProgressRepository
@@ -30,6 +32,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+
+data class ModuleExportMeta(
+  val moduleId: String,
+  val moduleTitle: String,
+  val itemCount: Int,
+)
 
 enum class RecommendationMode {
   ROADMAP,
@@ -186,6 +194,98 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   fun loadMarkdown(itemType: String, itemId: String): String =
     portalRepo.loadMarkdown(itemType, itemId)
+
+  fun getModuleMetaForItem(itemType: String, itemId: String): ModuleExportMeta {
+    val cat = _catalog.value
+    if (itemType == "fundamental") {
+      return ModuleExportMeta(
+        moduleId = "mod-0",
+        moduleTitle = cat.fundamentals.title,
+        itemCount = cat.fundamentals.topics.size,
+      )
+    }
+    val mod = cat.curriculum.modules.firstOrNull { m ->
+      m.sessions.any { it.id == itemId }
+    }
+    return if (mod != null) {
+      ModuleExportMeta(
+        moduleId = mod.id,
+        moduleTitle = mod.title,
+        itemCount = mod.sessions.size,
+      )
+    } else {
+      ModuleExportMeta(
+        moduleId = "mod-1",
+        moduleTitle = "Curriculum Module",
+        itemCount = 1,
+      )
+    }
+  }
+
+  fun buildTopicExportText(itemType: String, itemId: String): Pair<String, String> {
+    val cat = _catalog.value
+    val md = portalRepo.loadMarkdown(itemType, itemId)
+    if (itemType == "fundamental") {
+      val topic = cat.fundamentals.topics.firstOrNull { it.id == itemId }
+      val label = topic?.let { "Topic ${it.number}" } ?: itemId
+      val title = topic?.title ?: itemId
+      val formatted = NotebookLmExporter.formatTopicForNotebookLm(
+        title = title,
+        moduleTitle = cat.fundamentals.title,
+        itemLabel = label,
+        tieIn = topic?.aiTieIn.orEmpty(),
+        markdown = md,
+      )
+      return title to formatted
+    }
+    val mod = cat.curriculum.modules.firstOrNull { m -> m.sessions.any { it.id == itemId } }
+    val session = mod?.sessions?.firstOrNull { it.id == itemId }
+      ?: cat.sessions.firstOrNull { it.id == itemId }
+    val label = session?.let { "Session ${it.number.toString().padStart(2, '0')}" } ?: itemId
+    val title = session?.title ?: itemId
+    val formatted = NotebookLmExporter.formatTopicForNotebookLm(
+      title = title,
+      moduleTitle = mod?.title ?: "AI System Design Roadmap",
+      itemLabel = label,
+      tieIn = session?.projectTieIn.orEmpty(),
+      markdown = md,
+    )
+    return title to formatted
+  }
+
+  fun buildModuleExportText(moduleId: String): Pair<String, String> {
+    val cat = _catalog.value
+    if (moduleId == "mod-0") {
+      val items = cat.fundamentals.topics.map { t ->
+        ModuleExportItem(
+          label = "Topic ${t.number}",
+          title = t.title,
+          tieIn = t.aiTieIn,
+          markdown = portalRepo.loadMarkdown("fundamental", t.id),
+        )
+      }
+      return cat.fundamentals.title to NotebookLmExporter.formatModuleForNotebookLm(
+        moduleTitle = cat.fundamentals.title,
+        moduleFocus = cat.fundamentals.focus,
+        items = items,
+      )
+    }
+    val mod = cat.curriculum.modules.firstOrNull { it.id == moduleId }
+      ?: return moduleId to ""
+    val items = mod.sessions.map { s ->
+      ModuleExportItem(
+        label = "Session ${s.number.toString().padStart(2, '0')}",
+        title = s.title,
+        tieIn = s.projectTieIn,
+        markdown = portalRepo.loadMarkdown("session", s.id),
+      )
+    }
+    return mod.title to NotebookLmExporter.formatModuleForNotebookLm(
+      moduleTitle = mod.title,
+      moduleFocus = mod.focus,
+      items = items,
+    )
+  }
 
   // Sync & Backup
   fun connectSync(token: String) {

@@ -23,6 +23,7 @@ import flashcardsData from "@/data/flashcards.json";
 import projectsData from "@/data/projects.json";
 import { useProgress } from "@/components/ProgressProvider";
 import RoadmapMindMap from "@/components/RoadmapMindMap";
+import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
 
 export default function CurriculumPage() {
   const {
@@ -296,18 +297,18 @@ export default function CurriculumPage() {
           {/* Module 0: Fundamentals (when ALL or mod-0 is selected) */}
           {(activeModuleTab === "ALL" || activeModuleTab === "mod-0") && (
             <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
-              <button
-                type="button"
-                onClick={() => toggleModuleCollapse("mod-0")}
-                className="flex w-full items-center justify-between border-b border-border bg-muted/30 px-4 py-3 text-left transition-colors hover:bg-muted/50 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0 pr-3">
+              <div className="flex w-full items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => toggleModuleCollapse("mod-0")}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-colors hover:opacity-80 cursor-pointer"
+                >
                   {collapsedModules["mod-0"] ? (
                     <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                   ) : (
                     <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                   )}
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-accent">
                         Module 0
@@ -320,12 +321,21 @@ export default function CurriculumPage() {
                       {fundamentalsData.focus}
                     </p>
                   </div>
-                </div>
+                </button>
 
-                <span className="shrink-0 rounded-lg bg-secondary px-2 py-0.5 font-mono text-xs font-semibold text-muted-foreground">
-                  {completedFundTopicsCount}/{fundamentalsData.topics.length} Completed
-                </span>
-              </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <CopyForNotebookButton
+                    compact
+                    moduleId="mod-0"
+                    label="Copy Module"
+                    copiedLabel="Copied"
+                    title="Copy entire Module 0 text for NotebookLM"
+                  />
+                  <span className="rounded-lg bg-secondary px-2 py-0.5 font-mono text-xs font-semibold text-muted-foreground">
+                    {completedFundTopicsCount}/{fundamentalsData.topics.length} Completed
+                  </span>
+                </div>
+              </div>
 
               {!collapsedModules["mod-0"] && (
                 <div className="divide-y divide-border/60">
@@ -426,18 +436,18 @@ export default function CurriculumPage() {
                   className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm"
                 >
                   {/* Module Group Header */}
-                  <button
-                    type="button"
-                    onClick={() => toggleModuleCollapse(mod.id)}
-                    className="flex w-full items-center justify-between border-b border-border bg-muted/30 px-4 py-3 text-left transition-colors hover:bg-muted/50 cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 pr-3">
+                  <div className="flex w-full items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleModuleCollapse(mod.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition-colors hover:opacity-80 cursor-pointer"
+                    >
                       {isCollapsed ? (
                         <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                       ) : (
                         <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                       )}
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-xs font-bold text-primary">
                             Module {modIdx + 1}
@@ -450,12 +460,21 @@ export default function CurriculumPage() {
                           {mod.focus}
                         </p>
                       </div>
-                    </div>
+                    </button>
 
-                    <span className="shrink-0 rounded-lg bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
-                      {completedCount}/{mod.sessions.length} Completed
-                    </span>
-                  </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <CopyForNotebookButton
+                        compact
+                        moduleId={mod.id}
+                        label="Copy Module"
+                        copiedLabel="Copied"
+                        title={`Copy entire ${mod.title} text for NotebookLM`}
+                      />
+                      <span className="rounded-lg bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
+                        {completedCount}/{mod.sessions.length} Completed
+                      </span>
+                    </div>
+                  </div>
 
                   {/* Sessions List */}
                   {!isCollapsed && (

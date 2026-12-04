@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
@@ -32,13 +33,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.StudyArticleParser
 import dev.lakshya.aisysdesign.data.TtsUiState
 import dev.lakshya.aisysdesign.data.model.ResumeProject
 import dev.lakshya.aisysdesign.ui.components.MermaidDiagramCard
 import dev.lakshya.aisysdesign.ui.components.TonalChip
 import dev.lakshya.aisysdesign.ui.components.TonalIconPill
+import dev.lakshya.aisysdesign.ui.components.copyTextForNotebookLm
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,6 +54,7 @@ fun ProjectDetailScreen(
 ) {
   var archTab by remember { mutableIntStateOf(1) }
   val isSpeakingThis = ttsState.isSpeaking && ttsState.activeId == project.id
+  val context = LocalContext.current
 
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
@@ -69,6 +74,20 @@ fun ProjectDetailScreen(
           text = "${project.company} · 100x Defense",
           style = MaterialTheme.typography.titleLarge,
           modifier = Modifier.weight(1f),
+        )
+        TonalIconPill(
+          icon = Icons.Rounded.ContentCopy,
+          contentDescription = "Copy full project for NotebookLM",
+          onClick = {
+            val exportText = NotebookLmExporter.formatProjectForNotebookLm(project)
+            val words = NotebookLmExporter.countWords(exportText)
+            copyTextForNotebookLm(
+              context = context,
+              label = project.title,
+              text = exportText,
+              successToast = "Full project copied for NotebookLM (~$words words)",
+            )
+          },
         )
         TonalIconPill(
           icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,

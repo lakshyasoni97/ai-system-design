@@ -31,13 +31,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Sync
@@ -80,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.ParsedArticle
 import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
@@ -89,6 +93,7 @@ import dev.lakshya.aisysdesign.data.model.QuizAttempt
 import dev.lakshya.aisysdesign.data.model.QuizQuestion
 import dev.lakshya.aisysdesign.data.model.StudyResource
 import dev.lakshya.aisysdesign.data.model.TextHighlight
+import dev.lakshya.aisysdesign.ui.ModuleExportMeta
 import dev.lakshya.aisysdesign.ui.components.ArticleCalculatorCard
 import dev.lakshya.aisysdesign.ui.components.ClozeState
 import dev.lakshya.aisysdesign.ui.components.ExplainInLayersCard
@@ -121,6 +126,7 @@ fun ReaderScreen(
   title: String,
   markdown: String,
   studyPrompt: String,
+  moduleMeta: ModuleExportMeta,
   isCompleted: Boolean,
   scratchpadNote: String,
   highlights: List<TextHighlight>,
@@ -142,6 +148,8 @@ fun ReaderScreen(
   onOpenInternalResource: (String) -> Unit,
   onToggleSpeak: (String, String) -> Unit,
   onCycleTtsSpeed: () -> Unit,
+  onCopyTopic: () -> Unit,
+  onCopyModule: () -> Unit,
 ) {
   val context = LocalContext.current
   val clipboard = LocalClipboardManager.current
@@ -209,6 +217,7 @@ fun ReaderScreen(
   var showNotesSheet by remember { mutableStateOf(false) }
   var showTocSheet by remember { mutableStateOf(false) }
   var showResourcesSheet by remember { mutableStateOf(false) }
+  var showCopySheet by remember { mutableStateOf(false) }
   var highlightDraft by remember { mutableStateOf<String?>(null) }
 
   val isSpeakingThis = ttsState.isSpeaking && ttsState.activeId == itemId
@@ -297,6 +306,11 @@ fun ReaderScreen(
               onClick = { fontScaleIdx = (fontScaleIdx + 1) % 3 },
             )
           } else {
+            TonalIconPill(
+              icon = Icons.Rounded.ContentCopy,
+              contentDescription = "Copy text for NotebookLM",
+              onClick = { showCopySheet = true },
+            )
             TonalIconPill(
               icon = Icons.Rounded.List,
               label = "Headings",
@@ -406,6 +420,11 @@ fun ReaderScreen(
               icon = Icons.Rounded.List,
               contentDescription = "Side content list",
               onClick = { showTocSheet = true },
+            )
+            TonalIconPill(
+              icon = Icons.Rounded.ContentCopy,
+              contentDescription = "Copy text for NotebookLM",
+              onClick = { showCopySheet = true },
             )
             if (resources.isNotEmpty()) {
               TonalIconPill(
@@ -903,6 +922,133 @@ fun ReaderScreen(
           },
           modifier = Modifier.fillMaxWidth(),
         )
+      }
+    }
+  }
+
+  // Copy for NotebookLM Sheet
+  if (showCopySheet) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val topicWordCount = remember(markdown) {
+      NotebookLmExporter.countWords(NotebookLmExporter.cleanArticleForNotebookLm(markdown))
+    }
+
+    ModalBottomSheet(
+      onDismissRequest = { showCopySheet = false },
+      sheetState = sheetState,
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text("Copy for NotebookLM", style = MaterialTheme.typography.headlineSmall)
+        Text(
+          text = "Clean markdown ready to paste as a NotebookLM source for podcasts or explainers.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+              showCopySheet = false
+              onCopyTopic()
+            },
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Description,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Copy This Topic", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "Full cleaned article (~$topicWordCount words) · Paste into NotebookLM",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+              showCopySheet = false
+              onCopyModule()
+            },
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoStories,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.tertiary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Copy Entire Module", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "${moduleMeta.moduleTitle} (${moduleMeta.itemCount} items) · Paste into NotebookLM",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+              showCopySheet = false
+              clipboard.setText(AnnotatedString(studyPrompt))
+              Toast.makeText(context, "Socratic study prompt copied", Toast.LENGTH_SHORT).show()
+            },
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Psychology,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.secondary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Copy Socratic Study Prompt", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "Short AI tutor prompt",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
       }
     }
   }

@@ -10,6 +10,7 @@ import audioData from "@/data/audio.json";
 import ReadingList from "@/components/ReadingList";
 import { useFundamentalsDone } from "@/components/FundamentalsStudyClient";
 import { useProgress } from "@/components/ProgressProvider";
+import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
 
 export default function FundamentalsIndexPage() {
   const { done } = useFundamentalsDone();
@@ -19,11 +20,21 @@ export default function FundamentalsIndexPage() {
   return (
     <div className="space-y-8">
       <div className="border-b border-border pb-5">
-        <p className="text-xs font-medium text-muted-foreground">Module 0</p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          {fundamentals.title.replace("Module 0: ", "")}
-        </h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{fundamentals.focus}</p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Module 0</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              {fundamentals.title.replace("Module 0: ", "")}
+            </h1>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{fundamentals.focus}</p>
+          </div>
+          <CopyForNotebookButton
+            moduleId="mod-0"
+            label="Copy Module 0"
+            copiedLabel="Module Copied"
+            title="Copy all 8 Fundamentals topics for NotebookLM"
+          />
+        </div>
         <div className="mt-4 flex items-center gap-3">
           <div className="h-2 w-48 overflow-hidden rounded-full bg-secondary">
             <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />

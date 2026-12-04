@@ -8,6 +8,8 @@ import problems from "@/data/problems.json";
 import rolesData from "@/data/roles.json";
 import MermaidDiagram from "@/components/MermaidDiagram";
 import { useProgress } from "@/components/ProgressProvider";
+import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
+import { formatProblemForNotebookLm } from "@/lib/notebookLmExport";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -139,9 +141,16 @@ function ProblemsContent() {
 
         <div className="space-y-4 lg:col-span-8">
           <div className="rounded-2xl border border-primary/40 bg-card p-6 shadow-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="rounded bg-primary/20 px-2 py-0.5 font-mono text-xs font-semibold text-primary">{p.difficulty}</span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyForNotebookButton
+                  compact
+                  label="Copy Full Case"
+                  copiedLabel="Case Copied"
+                  title="Copy entire case study text for NotebookLM"
+                  getText={() => formatProblemForNotebookLm(p)}
+                />
                 <button
                   type="button"
                   onClick={() => toggleItemCompleted(`problem:${p.id}`)}

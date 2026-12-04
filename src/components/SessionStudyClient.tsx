@@ -23,7 +23,13 @@ import AudioOverviewPlayer, { AudioOverviewMeta } from "./AudioOverviewPlayer";
 import { useFocusMode } from "./FocusModeContext";
 import audioData from "@/data/audio.json";
 import resourcesData from "@/data/resources.json";
+import curriculumData from "@/data/curriculum.json";
 import { useProgress } from "./ProgressProvider";
+import {
+  CopyForNotebookButton,
+  CopyTopicOrModuleButton,
+} from "./CopyForNotebookButton";
+import { formatTopicForNotebookLm } from "@/lib/notebookLmExport";
 
 interface SessionMeta {
   id: string;
@@ -91,6 +97,29 @@ export default function SessionStudyClient({
   const personalNote = scratchpadNotes[session.id] || "";
   const sessionHighlights = getHighlightsForSource(session.id);
   const sessionAudio = (audioData as Record<string, AudioOverviewMeta>)[session.id];
+
+  const moduleItemCount = useMemo(() => {
+    const mod = curriculumData.modules.find((m) => m.id === session.moduleId);
+    return mod ? mod.sessions.length : 1;
+  }, [session.moduleId]);
+
+  const formattedSessionText = useMemo(
+    () =>
+      formatTopicForNotebookLm({
+        title: session.title,
+        moduleTitle: session.moduleTitle,
+        itemLabel: `Session ${String(session.number).padStart(2, "0")}`,
+        tieIn: session.projectTieIn,
+        markdown: markdownContent,
+      }),
+    [
+      session.title,
+      session.moduleTitle,
+      session.number,
+      session.projectTieIn,
+      markdownContent,
+    ]
+  );
 
   const handleCopyPrompt = async () => {
     try {
@@ -169,22 +198,31 @@ export default function SessionStudyClient({
                   {session.title}
                 </h1>
               </div>
-              <button
-                type="button"
-                onClick={() => toggleSessionCompleted(session.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
-                  completed
-                    ? "border-primary/50 bg-primary/20 text-primary"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {completed ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : (
-                  <Circle className="h-3.5 w-3.5" />
-                )}
-                <span>{completed ? "Completed" : "Mark Done"}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyForNotebookButton
+                  compact
+                  label="Copy Text"
+                  copiedLabel="Copied"
+                  title="Copy full session text for NotebookLM"
+                  getText={() => formattedSessionText}
+                />
+                <button
+                  type="button"
+                  onClick={() => toggleSessionCompleted(session.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                    completed
+                      ? "border-primary/50 bg-primary/20 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {completed ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Circle className="h-3.5 w-3.5" />
+                  )}
+                  <span>{completed ? "Completed" : "Mark Done"}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -209,6 +247,12 @@ export default function SessionStudyClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <CopyTopicOrModuleButton
+                getTopicText={() => formattedSessionText}
+                moduleId={session.moduleId}
+                moduleLabel={session.moduleTitle}
+                moduleItemCount={moduleItemCount}
+              />
               <button
                 type="button"
                 onClick={toggleFocusMode}

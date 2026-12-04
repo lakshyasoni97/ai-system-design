@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -63,6 +64,7 @@ import dev.lakshya.aisysdesign.data.model.ResumeProject
 import dev.lakshya.aisysdesign.data.model.RoadmapItem
 import dev.lakshya.aisysdesign.data.model.SyncedStudyState
 import dev.lakshya.aisysdesign.ui.components.TonalChip
+import dev.lakshya.aisysdesign.ui.components.TonalIconPill
 
 private enum class LibraryTab(val label: String) {
   PLAN("10-Week Plan"),
@@ -89,6 +91,7 @@ fun LibraryScreen(
   onOpenProblem: (CaseStudyProblem) -> Unit,
   onOpenProject: (ResumeProject) -> Unit,
   onRemoveHighlight: (String) -> Unit,
+  onCopyModule: (String) -> Unit,
 ) {
   var selectedTab by remember { mutableStateOf(LibraryTab.PLAN) }
   var planViewMode by remember { mutableIntStateOf(0) } // 0 = Weeks, 1 = Modules
@@ -249,10 +252,16 @@ fun LibraryScreen(
                   Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                       modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       Text(catalog.fundamentals.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                      TonalIconPill(
+                        icon = Icons.Rounded.ContentCopy,
+                        label = "Copy",
+                        contentDescription = "Copy entire module for NotebookLM",
+                        onClick = { onCopyModule("mod-0") },
+                      )
                       TonalChip(text = "$doneCount / ${fundTopics.size}")
                     }
                     LinearProgressIndicator(
@@ -292,10 +301,16 @@ fun LibraryScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                   Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                   ) {
                     Text(mod.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TonalIconPill(
+                      icon = Icons.Rounded.ContentCopy,
+                      label = "Copy",
+                      contentDescription = "Copy entire module for NotebookLM",
+                      onClick = { onCopyModule(mod.id) },
+                    )
                     TonalChip(text = "$doneCount / ${sess.size}")
                   }
                   Text(mod.focus, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -320,6 +335,34 @@ fun LibraryScreen(
         }
 
         LibraryTab.FUNDAMENTALS -> {
+          item(key = "fund-header") {
+            Surface(
+              shape = RoundedCornerShape(22.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(catalog.fundamentals.title, style = MaterialTheme.typography.titleMedium)
+                  Text(
+                    text = "${catalog.fundamentals.topics.size} topics · Copy all for NotebookLM",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                TonalIconPill(
+                  icon = Icons.Rounded.ContentCopy,
+                  label = "Copy",
+                  contentDescription = "Copy entire Module 0 for NotebookLM",
+                  onClick = { onCopyModule("mod-0") },
+                )
+              }
+            }
+          }
           val filtered = catalog.fundamentals.topics.filter {
             q.isEmpty() || it.title.lowercase().contains(q) || it.aiTieIn.lowercase().contains(q)
           }

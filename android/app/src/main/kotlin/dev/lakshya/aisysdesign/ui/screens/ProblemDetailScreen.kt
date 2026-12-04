@@ -19,15 +19,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,14 +45,16 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.model.CaseStudyProblem
 import dev.lakshya.aisysdesign.ui.MockTimerState
 import dev.lakshya.aisysdesign.ui.components.MermaidDiagramCard
 import dev.lakshya.aisysdesign.ui.components.TactilePillButton
 import dev.lakshya.aisysdesign.ui.components.TonalChip
 import dev.lakshya.aisysdesign.ui.components.TonalIconPill
+import dev.lakshya.aisysdesign.ui.components.copyTextForNotebookLm
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ProblemDetailScreen(
   problem: CaseStudyProblem,
@@ -59,6 +66,7 @@ fun ProblemDetailScreen(
 ) {
   val clipboard = LocalClipboardManager.current
   val context = LocalContext.current
+  var showCopySheet by remember { mutableStateOf(false) }
 
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
@@ -81,13 +89,8 @@ fun ProblemDetailScreen(
         )
         TonalIconPill(
           icon = Icons.Rounded.ContentCopy,
-          contentDescription = "Copy mock prompt",
-          onClick = {
-            val mockPrompt =
-              "You are a Principal AI Architect interviewing me for a Senior AI Engineer position. Prompt: \"${problem.prompt}\". Wait for my clarifying questions and back-of-the-envelope estimation before moving to architecture."
-            clipboard.setText(AnnotatedString(mockPrompt))
-            Toast.makeText(context, "Mock interviewer prompt copied", Toast.LENGTH_SHORT).show()
-          },
+          contentDescription = "Copy case study or mock prompt",
+          onClick = { showCopySheet = true },
         )
         TonalIconPill(
           icon = Icons.Rounded.Timer,
@@ -175,6 +178,98 @@ fun ProblemDetailScreen(
       }
       if (problem.failureModes.isNotEmpty()) {
         item { SectionBulletCard("6. Failure Modes", problem.failureModes) }
+      }
+    }
+  }
+
+  if (showCopySheet) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+      onDismissRequest = { showCopySheet = false },
+      sheetState = sheetState,
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text("Copy Case Study", style = MaterialTheme.typography.headlineSmall)
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+              showCopySheet = false
+              val exportText = NotebookLmExporter.formatProblemForNotebookLm(problem)
+              val words = NotebookLmExporter.countWords(exportText)
+              copyTextForNotebookLm(
+                context = context,
+                label = problem.title,
+                text = exportText,
+                successToast = "Full case study copied for NotebookLM (~$words words)",
+              )
+            },
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Description,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Copy Full Case Study", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "All sections, math, architecture, Q&As · Paste into NotebookLM",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+              showCopySheet = false
+              val mockPrompt =
+                "You are a Principal AI Architect interviewing me for a Senior AI Engineer position. Prompt: \"${problem.prompt}\". Wait for my clarifying questions and back-of-the-envelope estimation before moving to architecture."
+              clipboard.setText(AnnotatedString(mockPrompt))
+              Toast.makeText(context, "Mock interviewer prompt copied", Toast.LENGTH_SHORT).show()
+            },
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Psychology,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.secondary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text("Copy Mock Interviewer Prompt", style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "Short prompt to practice with an AI interviewer",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
       }
     }
   }

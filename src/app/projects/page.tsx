@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import projectsData from "@/data/projects.json";
 import MermaidDiagram from "@/components/MermaidDiagram";
+import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
+import { formatProjectForNotebookLm } from "@/lib/notebookLmExport";
 
 function ProjectsDefenseContent() {
   const searchParams = useSearchParams();
@@ -135,23 +137,31 @@ function ProjectsDefenseContent() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleCopyPitch}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors cursor-pointer"
-          >
-            {copiedPitch ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-primary" />
-                <span className="text-primary font-semibold">Pitch Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>Copy 30s Pitch</span>
-              </>
-            )}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyForNotebookButton
+              label="Copy Full Project"
+              copiedLabel="Project Copied"
+              title="Copy entire project defense for NotebookLM"
+              getText={() => formatProjectForNotebookLm(activeProject)}
+            />
+            <button
+              type="button"
+              onClick={handleCopyPitch}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 font-mono text-xs text-foreground hover:bg-muted transition-colors cursor-pointer"
+            >
+              {copiedPitch ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-primary" />
+                  <span className="text-primary font-semibold">Pitch Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>Copy 30s Pitch</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Elevator Pitch Box */}

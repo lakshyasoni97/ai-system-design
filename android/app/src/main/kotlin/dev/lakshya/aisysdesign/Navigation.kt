@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.model.RoadmapItem
 import dev.lakshya.aisysdesign.data.model.RoadmapItemType
 import dev.lakshya.aisysdesign.ui.AppViewModel
@@ -30,6 +31,7 @@ import dev.lakshya.aisysdesign.ui.components.GistSyncSheet
 import dev.lakshya.aisysdesign.ui.components.NavPillDestination
 import dev.lakshya.aisysdesign.ui.components.PocketToolsSheet
 import dev.lakshya.aisysdesign.ui.components.SettingsSheet
+import dev.lakshya.aisysdesign.ui.components.copyTextForNotebookLm
 import dev.lakshya.aisysdesign.ui.screens.LibraryScreen
 import dev.lakshya.aisysdesign.ui.screens.ProblemDetailScreen
 import dev.lakshya.aisysdesign.ui.screens.ProjectDetailScreen
@@ -155,6 +157,16 @@ fun MainNavigation(vm: AppViewModel) {
               onOpenProblem = { p -> backStack.add(ProblemRoute(p.id)) },
               onOpenProject = { proj -> backStack.add(ProjectRoute(proj.id)) },
               onRemoveHighlight = vm::removeHighlight,
+              onCopyModule = { modId ->
+                val (modTitle, exportText) = vm.buildModuleExportText(modId)
+                val words = NotebookLmExporter.countWords(exportText)
+                copyTextForNotebookLm(
+                  context = context,
+                  label = modTitle,
+                  text = exportText,
+                  successToast = "Module copied for NotebookLM (~$words words)",
+                )
+              },
             )
           }
 
@@ -196,6 +208,9 @@ fun MainNavigation(vm: AppViewModel) {
             }
             val quizCount = itemQuizzes.size
             val initialScroll = remember(key.itemId) { vm.getArticleScroll(key.itemId) }
+            val moduleMeta = remember(key.itemType, key.itemId, catalog) {
+              vm.getModuleMetaForItem(key.itemType, key.itemId)
+            }
 
             ReaderScreen(
               itemType = key.itemType,
@@ -203,6 +218,7 @@ fun MainNavigation(vm: AppViewModel) {
               title = title,
               markdown = markdown,
               studyPrompt = studyPrompt,
+              moduleMeta = moduleMeta,
               isCompleted = vm.isCompleted(key.itemId, studyState),
               scratchpadNote = studyState.scratchpadNotes[key.itemId].orEmpty(),
               highlights = itemHighlights,
@@ -255,6 +271,26 @@ fun MainNavigation(vm: AppViewModel) {
               },
               onToggleSpeak = vm::toggleSpeak,
               onCycleTtsSpeed = vm::cycleTtsSpeed,
+              onCopyTopic = {
+                val (topicTitle, exportText) = vm.buildTopicExportText(key.itemType, key.itemId)
+                val words = NotebookLmExporter.countWords(exportText)
+                copyTextForNotebookLm(
+                  context = context,
+                  label = topicTitle,
+                  text = exportText,
+                  successToast = "Topic copied for NotebookLM (~$words words)",
+                )
+              },
+              onCopyModule = {
+                val (modTitle, exportText) = vm.buildModuleExportText(moduleMeta.moduleId)
+                val words = NotebookLmExporter.countWords(exportText)
+                copyTextForNotebookLm(
+                  context = context,
+                  label = modTitle,
+                  text = exportText,
+                  successToast = "Module copied for NotebookLM (~$words words)",
+                )
+              },
             )
           }
 

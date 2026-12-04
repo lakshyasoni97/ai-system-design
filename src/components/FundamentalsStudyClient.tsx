@@ -20,6 +20,11 @@ import { useFocusMode } from "./FocusModeContext";
 import audioData from "@/data/audio.json";
 import { useProgress } from "./ProgressProvider";
 import fundamentalsData from "@/data/fundamentals.json";
+import {
+  CopyForNotebookButton,
+  CopyTopicOrModuleButton,
+} from "./CopyForNotebookButton";
+import { formatTopicForNotebookLm } from "@/lib/notebookLmExport";
 
 export function useFundamentalsDone() {
   const { completedItems, toggleItemCompleted, isItemCompleted } = useProgress();
@@ -61,6 +66,18 @@ export default function FundamentalsStudyClient({
 
   const topicHighlights = getHighlightsForSource(topic.id);
   const personalNote = scratchpadNotes[topic.id] || "";
+
+  const formattedTopicText = useMemo(
+    () =>
+      formatTopicForNotebookLm({
+        title: topic.title,
+        moduleTitle: fundamentalsData.title,
+        itemLabel: `Topic ${topic.number}`,
+        tieIn: topic.aiTieIn,
+        markdown: content,
+      }),
+    [topic.title, topic.number, topic.aiTieIn, content]
+  );
 
   const hasInlineQuiz = useMemo(() => /```quiz-check/.test(content), [content]);
   const footerQuizzes = useMemo(() => {
@@ -138,22 +155,31 @@ export default function FundamentalsStudyClient({
                   {topic.title}
                 </h1>
               </div>
-              <button
-                type="button"
-                onClick={handleToggle}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
-                  isDone
-                    ? "border-primary/50 bg-primary/20 text-primary"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {isDone ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : (
-                  <Circle className="h-3.5 w-3.5" />
-                )}
-                <span>{isDone ? "Completed" : "Mark Done"}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyForNotebookButton
+                  compact
+                  label="Copy Text"
+                  copiedLabel="Copied"
+                  title="Copy full topic text for NotebookLM"
+                  getText={() => formattedTopicText}
+                />
+                <button
+                  type="button"
+                  onClick={handleToggle}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${
+                    isDone
+                      ? "border-primary/50 bg-primary/20 text-primary"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {isDone ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Circle className="h-3.5 w-3.5" />
+                  )}
+                  <span>{isDone ? "Completed" : "Mark Done"}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -177,6 +203,12 @@ export default function FundamentalsStudyClient({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <CopyTopicOrModuleButton
+                getTopicText={() => formattedTopicText}
+                moduleId="mod-0"
+                moduleLabel="Module 0: Fundamentals"
+                moduleItemCount={fundamentalsData.topics.length}
+              />
               <button
                 type="button"
                 onClick={toggleFocusMode}

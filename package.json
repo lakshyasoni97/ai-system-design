@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "generate:exports": "node scripts/generate-notebooklm-exports.mjs",
+    "predev": "node scripts/generate-notebooklm-exports.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/generate-notebooklm-exports.mjs",
     "build": "NEXT_DISABLE_CACHE=1 next build",
     "start": "next start",
     "lint": "next lint"
