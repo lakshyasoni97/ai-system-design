@@ -238,5 +238,349 @@
     "projectTag": "Deloitte Slide RAG",
     "question": "How do you design Multi-Tenancy across 5,000 customers (SMBs to Regulated Banks) and close permission-revocation sync lag?",
     "answer": "1. **Tiered Multi-Tenancy:**\n   - *SMBs (`<100k` vecs):* Shared shards + `tenant_id` payload subgraph indexing + per-tenant QPS buckets (`~$0.30/mo`, avoids 5,000-HNSW-graph RAM blowup).\n   - *Whales/Banks:* Dedicated cluster/VPC + **CMEK KMS keys** (instant crypto-shredding).\n2. **Zero-Leak Enforcement:** Apply `(tenant_id AND allow_groups AND NOT deny_groups)` identically to **both** Vector and BM25 via capability-locked clients, and key caches by `HMAC(tenant_id, acl_scope)`.\n3. **Instant Revocation:** Overlay a strongly-consistent **Redis revocation/quarantine set** (`<50ms`), metadata-only `set_payload` (`$0` re-embed), and Zanzibar/`SpiceDB` folder-policy indirection."
+  },
+  {
+    "id": "fc-031",
+    "sessionId": "fund-01",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Compare Single-Leader, Multi-Leader, and Leaderless (Quorum) replication topologies—and how do you resolve Multi-Leader write conflicts?",
+    "answer": "1. **Single-Leader (Postgres, Redis):** All writes hit 1 Primary; Followers copy its log. Zero write conflicts and simple ACID transactions, at the cost of failover risk if the leader crashes.\n2. **Multi-Leader (Multi-Region / Offline Apps):** Regional leaders accept local writes for low latency, then sync asynchronously. Concurrent edits cause **Write Conflicts**—resolve via **Last Write Wins (`LWW`)** (risks clock skew data loss) or **CRDTs** (automatic conflict-free merges).\n3. **Leaderless Quorum (Cassandra, DynamoDB):** No boss node; clients write `W` and read `R` replicas (`R + W > N`). Survives node loss with zero failover pause, but needs read repair and version vectors."
+  },
+  {
+    "id": "fc-032",
+    "sessionId": "fund-01",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Why does default Redis async replication risk silent checkpoint loss on failover, and how do `WAIT` + fencing tokens stop split-brain?",
+    "answer": "1. **Async Lag Window:** Primary acks `SET checkpoint` in `<1ms` and replicates asynchronously. If it crashes `5–10ms` later before copying, the promoted replica lacks the latest step (e.g., forgetting Step 3's refund).\n2. **Semi-Sync Safety (`WAIT 1 50`):** Blocks only on critical tool-transition writes until `>=1` replica confirms receipt within `50ms` (falling back to a durable **Cloud SQL Postgres** outbox if timed out).\n3. **Monotonic Fencing Tokens + Idempotency:** Pair failover promotions with increasing fencing epochs (`CAS`) so a zombie old primary cannot overwrite newer state, and attach `hash(thread_id + step_id)` idempotency keys to external tool calls."
+  },
+  {
+    "id": "fc-033",
+    "sessionId": "fund-01",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "Rank the 4 consistency levels from strictest to loosest, and map each to the right surface in an enterprise AI app.",
+    "answer": "1. **Linearizable (Strong):** Reads always see the latest completed write globally. Mandatory for **RBAC permission revocation**, billing/token quota deductions, and leader locks.\n2. **Read-Your-Writes (Session):** Users always see their own updates immediately (route that user's reads to the Leader for `~5s` after a write) while others read Followers—stops users double-posting.\n3. **Causal / Sequential:** Preserves cause-and-effect order (Alice's prompt appears before Bob's reply in the same thread).\n4. **Eventual Consistency:** Replicas converge in seconds; ideal for **Vector Search indexing** (`<5s` freshness SLO) and analytics dashboards."
+  },
+  {
+    "id": "fc-034",
+    "sessionId": "fund-01",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "How does the Quorum rule `R + W > N` guarantee fresh reads, and what values do you pick for a 99% read-heavy AI metadata store?",
+    "answer": "1. **Overlap Guarantee (`R + W > N`):** With `N` total copies, `W` write acks, and `R` read checks, the read set and write set must share at least 1 node holding the newest version (`v2`).\n2. **Balanced vs. Read-Heavy Tuning (`N = 3`):** Standard balanced uses `W = 2, R = 2` (tolerates 1 dead node for both reads and writes). For a 99% read-heavy store (e.g., prompt templates), tune **`N = 3, W = 3, R = 1`** so reads hit just 1 node (`1 + 3 > 3`)—though writes stall if 1 node dies.\n3. **Stale Replica Healing:** On version mismatch (`v2` vs `v1`), the coordinator returns `v2` and updates the stale node via **Read Repair**, backed by background **Anti-Entropy** Merkle-tree sync."
+  },
+  {
+    "id": "fc-035",
+    "sessionId": "fund-01",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "What does PACELC add on top of CAP, and why do Consensus clusters (Raft/Paxos) always use odd node counts like 3 or 5?",
+    "answer": "1. **CAP Myth vs. Reality:** Network partitions (`P`) are unavoidable—so CAP only asks whether during a partition you return errors (**`CP`**, e.g., billing/RBAC) or potentially stale answers (**`AP`**, e.g., multi-region Gemini fallback).\n2. **PACELC Adds Normal Operation (`E`):** *Else* (99.9% of the time when healthy), you still trade **Latency (`L`)** vs. **Consistency (`C`)**—cross-region sync waits `~150ms` for speed-of-light acks (`PC/EC`), while local acks reply in `<5ms` (`PA/EL`).\n3. **Odd Quorum Math (`2f + 1`):** Raft/Paxos (`etcd`, Spanner) need a strict majority (`>50%`). Both `3` and `4` nodes require `3/4` vs `2/3`—so **4 nodes still survive only 1 failure (`f=1`)** while costing more."
+  },
+  {
+    "id": "fc-036",
+    "sessionId": "fund-02",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Compare Range, Modulo Hash (`hash % N`), Consistent Hashing, and Directory Lookup—why does `hash(k) % N` fail when scaling?",
+    "answer": "1. **Range Partitioning:** Contiguous slices (`A–F`, dates). Fast range scans, but timestamp keys cause a **100% write hotspot** on the newest shard.\n2. **Modulo Hash (`hash(k) % N`):** Uniform spread, **but catastrophic on resize**—adding 1 server (`N = 9 → 10`) changes the remainder for **`~90%` of keys**, triggering a massive cache miss storm or terabyte reshuffle.\n3. **Consistent Hashing (`0..2^32` Ring):** Walk clockwise to the next node; adding a server moves only **`~1/N`** of keys from its immediate clockwise neighbor.\n4. **Directory Service:** Explicit `tenant_id → shard_id` table; ultimate flexibility for moving whale tenants, but must be memory-cached on the critical path."
+  },
+  {
+    "id": "fc-037",
+    "sessionId": "fund-02",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Why is raw Consistent Hashing without Virtual Nodes unsafe in production, and what 3 problems do Virtual Nodes (Vnodes) fix?",
+    "answer": "1. **Even Load Distribution:** With only 3–6 physical points on the `0..2^32` ring, random hash clustering can hand one node `60–75%` of the arc. Assigning **`100+` Vnodes per server** (`podA#vnode0..99`) cuts key-count skew to **`<5%` variance**.\n2. **Distributed Crash Recovery:** Without Vnodes, a dead server dumps `100%` of its traffic onto a single unlucky clockwise neighbor (cascading OOM). With Vnodes, its 100 slices scatter evenly across *all* surviving nodes.\n3. **Heterogeneous Hardware:** Give a machine with `2×` RAM **`200` Vnodes** instead of `100` so it automatically absorbs `2×` the keys and QPS."
+  },
+  {
+    "id": "fc-038",
+    "sessionId": "fund-02",
+    "module": "Module 0",
+    "projectTag": "Network18 Financial News",
+    "question": "How do you defeat a Hot Key or 'Whale Tenant' sending 40% of platform traffic to one shard (e.g., `RELIANCE.NS` on Budget day)?",
+    "answer": "1. **Key Salting (`key#0..K-1`):** Append a bounded random or round-robin suffix (`RELIANCE.NS#0`..`#9`) on writes to spread one hot key across `10` shards. Reads fan out across the `10` salted partitions and merge top results.\n2. **Edge / Gateway Read Cache:** Put a short-TTL (`5–15s`) Redis or in-memory read cache in front of viral read keys so `100k` readers never hit storage shards.\n3. **Tiered 'Whale' Isolation + Per-Tenant Quotas:** Route giant enterprise tenants via a Directory Lookup onto **dedicated shards/collections**, and enforce per-tenant token buckets to stop noisy neighbors."
+  },
+  {
+    "id": "fc-039",
+    "sessionId": "fund-02",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "Contrast Local (document-partitioned) vs. Global (term-partitioned) Secondary Indexes—which one do Vector Databases use?",
+    "answer": "1. **Local Index (Document-Partitioned):** Each shard indexes only its own local documents. **Writes are fast** (touch 1 shard), **but reads require Scatter-Gather** across *every* shard and merging results.\n2. **Global Index (Term-Partitioned):** The index itself is sharded by term/attribute (`A–M` vs `N–Z`). **Reads hit 1 index shard**, **but writes are slow/async** because 1 document with 10 tags updates 10 remote index shards.\n3. **Vector DBs (`Qdrant`, `Milvus`, `Vertex`):** Always use **Local HNSW Indexes** per shard—high-dimensional embeddings have no single sort key, so queries scatter-gather top-K candidates across shards."
+  },
+  {
+    "id": "fc-040",
+    "sessionId": "fund-02",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "How do you shard 50M–200M vectors, defeat Tail-at-Scale P99 blowup, and rebalance safely without melting the cluster?",
+    "answer": "1. **RAM + Shard Sizing:** `200M × 1536 × 1 B (INT8) × 1.5 ≈ 460 GB` → `8` shards × `64 GB` RAM (versus `1.84 TB` in FP32).\n2. **Defeat Tail-at-Scale (`1 - 0.99^N`):** Under Scatter-Gather, query P99 equals the *slowest* shard. Keep `replication_factor = 2` and fire **Hedged Requests** at each shard's `P95` (`35–40ms`) to a replica, or route by `tenant_id` so queries hit `1` shard instead of `20`.\n3. **Safe Rebalancing:** Pre-create **fixed logical partitions (`1,024 >> N` nodes)** from Day 1 (`256/node` on 4 servers), move whole partitions cleanly, and block auto-rebalancing during peak traffic."
+  },
+  {
+    "id": "fc-041",
+    "sessionId": "fund-03",
+    "module": "Module 0",
+    "projectTag": "Network18 Financial News",
+    "question": "Compare B-Tree vs. LSM-Tree storage engines under the hood—why does an LSM-Tree win at 50,000 AI log writes/sec?",
+    "answer": "1. **B-Tree (`Postgres`, `MySQL`):** Overwrites fixed pages **in place** via random disk I/O + `WAL` + page latches. Gives **1-lookup predictable reads** and strong ACID locks, but chokes under extreme random write storms (`Write Amplification` on secondary B-Trees).\n2. **LSM-Tree (`Bigtable`, `Cassandra`, `RocksDB`):** Turns writes into **sequential appends**—buffer in RAM (`MemTable`) + sequential commit log, flush as immutable sorted `SSTables`.\n3. **LSM Read Optimizations:** Reads check multiple `SSTables` (`Read Amplification`), mitigated by in-memory **Bloom Filters** (skip non-matching files in `O(1)`) and background **Compaction**."
+  },
+  {
+    "id": "fc-042",
+    "sessionId": "fund-03",
+    "module": "Module 0",
+    "projectTag": "Network18 Financial News",
+    "question": "Why use Row-oriented Postgres for live app state and Columnar BigQuery for evals/news analytics—and how do you slash BigQuery scan cost?",
+    "answer": "1. **Row-Oriented (`Postgres`):** Stores all columns of Row 1 contiguously. Fetching 1 conversation (`WHERE session_id = X`) grabs 1 block, **but scanning 50M rows for `AVG(sentiment)` reads 250 GB of unused `full_article_text`!**\n2. **Column-Oriented (`BigQuery`, `Parquet`):** Stores each column separately, reading only queried columns (`ticker`, `sentiment_score`) with **90%+ compression**.\n3. **BigQuery Cost Optimization:** Never run `GROUP BY` analytics on live Postgres. Partition BigQuery tables by `DATE(published_at)` and cluster by `(primary_ticker, language_code)` to skip `99%` of irrelevant blocks."
+  },
+  {
+    "id": "fc-043",
+    "sessionId": "fund-03",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "Why must a Vector Database NEVER be your System of Record, and how do you split storage across GCS, Postgres, Redis, and Vector DB?",
+    "answer": "1. **Incompatible Embedding Spaces:** Upgrading `text-embedding-004` to a new model requires re-embedding raw text from scratch—and re-running Vision LLM slide extraction across 10M pages would cost a fortune.\n2. **4-Store AI Split:**\n   - **GCS / S3:** Raw PDFs, `.pptx`, `150 DPI` PNGs, and videos via Signed URLs.\n   - **Cloud SQL Postgres:** Source-of-truth metadata, extracted Markdown, `SHA-256` hashes, RBAC ACLs, and billing.\n   - **Vector DB (`Qdrant` / `Vertex`):** Derived `ANN` index only—rebuildable anytime from Postgres.\n   - **Redis:** Ephemeral `<1ms` rate limits, session checkpoints, and L1 caches."
+  },
+  {
+    "id": "fc-044",
+    "sessionId": "fund-03",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "When is `pgvector` inside PostgreSQL the right choice, and at what exact thresholds must you migrate to a dedicated Vector DB?",
+    "answer": "1. **`pgvector` Sweet Spot (`<= 1–2M` vectors):** Wins on simplicity—zero dual-write sync bugs and atomic SQL `JOIN`s between RBAC permissions and embeddings.\n2. **Migration Threshold (`> 5–10M` vectors or `> 500` QPS):**\n   - **RAM Contention:** `50M × 1536` HNSW needs `~115 GB` RAM even in `INT8`, evicting hot OLTP tables from Postgres's OS page cache.\n   - **Independent Scaling:** Vector search is SIMD CPU/RAM-bound while OLTP is disk/lock-bound.\n   - **Specialized Features:** Dedicated engines (`Qdrant`, `Vertex Vector Search`) add native horizontal sharding, `INT8`/Binary quantization (`4×–32×` RAM cut), and Roaring Bitmap pre-filtering."
+  },
+  {
+    "id": "fc-045",
+    "sessionId": "fund-03",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "How do you prevent concurrent 'Lost Update' quota overdrafts in SQL, and what is the hidden cost of over-indexing a Postgres table?",
+    "answer": "1. **Preventing Lost Updates:** Never read `credits = 10` in Python and write `credits = 9` back under `READ COMMITTED` (two concurrent calls both write `9`). Use a single **atomic conditional update**: `UPDATE tenant_token_quotas SET tokens_remaining = tokens_remaining - 1500 WHERE tenant_id = $1 AND tokens_remaining >= 1500 RETURNING tokens_remaining` (or `SELECT ... FOR UPDATE`).\n2. **Hidden Cost of Indexes:** Every extra B-Tree index slows `INSERT`/`UPDATE` linearly (`5` indexes = `5×` write work + extra RAM).\n3. **Left-to-Right Composite + Partial Indexes:** Lead multi-tenant indexes with `(tenant_id, created_at DESC)`, and use **Partial Indexes** (`WHERE status = 'PENDING_RETRY'`) to shrink index RAM `99%`."
+  },
+  {
+    "id": "fc-046",
+    "sessionId": "fund-04",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "Contrast a Message Queue (SQS), an Append-Only Log (Kafka), and Cloud Pub/Sub—when does Kafka's partition count cap worker scaling?",
+    "answer": "1. **Message Queue (`SQS`, `Cloud Tasks`):** Destructive read (`ACK` deletes the job). Great for point-to-point tasks, **but zero replay** if you ship a new embedding model.\n2. **Append-Only Log (`Kafka`):** Non-destructive retention (`7–30 days`); independent **Consumer Groups** (RAG indexer + BigQuery + shadow backfill) read via **Offsets** and `seek` to replay.\n3. **Kafka Parallelism Trap:** Within 1 Consumer Group, **max active workers = partition count (`P`)** (`12` partitions + `60` pods = `48` idle pods!). Fix with `asyncio.Semaphore` inside each pod or **Cloud Pub/Sub** (partitionless work queue + `seek` retention)."
+  },
+  {
+    "id": "fc-047",
+    "sessionId": "fund-04",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Why can't broker-level 'Exactly-Once' stop duplicate Gemini or Stripe calls, and what is the formula for Effective Exactly-Once?",
+    "answer": "1. **Why Pure EOS Fails Externally:** A worker can crash (`OOMKilled`) `5ms` *after* Vertex AI Gemini generates and bills `$0.05` (or Stripe refunds `$250`), but *before* sending `ACK` to Pub/Sub—triggering redelivery to Worker 2.\n2. **Effective Exactly-Once Formula:** `At-Least-Once Delivery + Deterministic Idempotency Key + Atomic Lock/Upsert`.\n3. **Execution Flow:** Hash `sha256(doc_id + chunk_id + prompt_ver)`, check cached result, acquire bounded Redis lock (`SET lock:{key} NX EX 180`), persist output (`INSERT ... ON CONFLICT DO NOTHING`), and send `ACK` **last**."
+  },
+  {
+    "id": "fc-048",
+    "sessionId": "fund-04",
+    "module": "Module 0",
+    "projectTag": "Network18 Video Engine",
+    "question": "How do you pass 4 GB broadcast videos through Pub/Sub (`10 MB` limit) and stop an 18-minute job from causing a duplicate storm on a 10-minute Ack Deadline?",
+    "answer": "1. **Claim-Check Pattern:** Upload the `4 GB` `.mp4` directly from browser to **GCS via a v4 Signed URL**, and publish only the `1 KB` `gs://` URI + metadata to Pub/Sub.\n2. **Defeating Ack-Deadline Storms:** At minute `10:00`, expired leases hand copies to Pod B, then Pod C, burning triple GPU/Gemini quota.\n   - **Fan-Out Split:** Pre-split 60-min videos at keyframes (`ffmpeg -c copy`) into 5-min chunks (`<60s` each).\n   - **Progress-Gated Heartbeat:** Renew `modifyAckDeadline` every `30s` *only* if `last_progress_timestamp` advanced recently (with a `30m` hard cap)."
+  },
+  {
+    "id": "fc-049",
+    "sessionId": "fund-04",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "How does the Transactional Outbox fix DB + Pub/Sub dual-write bugs, and how do Dead-Letter Queues (DLQs) stop poison-pill crashes?",
+    "answer": "1. **Dual-Write Bug:** Calling `db.save(job)` then `pubsub.publish(job)` leaves orphaned `'QUEUED'` DB rows if the pod crashes between lines.\n2. **Transactional Outbox:** Insert the `jobs` row and an `outbox_events` row inside **one Postgres ACID transaction (`COMMIT`)**. A CDC/polling relay publishes `outbox_events` to Pub/Sub and marks them sent.\n3. **Poison-Pill Isolation (`DLQ`):** A malformed PDF that `SIGSEGV`s `pdfium` crashes pods before `NACK`, looping forever. Configure **`max_delivery_attempts = 5`** with exponential backoff (`10s–300s`) to shunt toxic jobs to a **DLQ** + PagerDuty alert."
+  },
+  {
+    "id": "fc-050",
+    "sessionId": "fund-04",
+    "module": "Module 0",
+    "projectTag": "Network18 Video Engine",
+    "question": "Size async AI worker pods with Little's Law for `200 PDFs/sec` (`W = 3s`, `10` coroutines/pod), and explain why CPU HPA fails.",
+    "answer": "1. **Little's Law Sizing:** `Total In-Flight Jobs (L) = λ (200/s) × W (3s) = 600 concurrent jobs`. At `10` async coroutines per pod → `600 / 10 = 60 steady-state pods` (plus `1.3×` headroom).\n2. **The 'Lazy CPU' Trap:** I/O-bound LLM workers spend `90%+` of wall-clock time waiting on Vertex AI network sockets at **`10–15%` CPU**—so CPU HPA (`>70%`) stays pinned at `3` pods while `80,000` jobs pile up!\n3. **KEDA Queue Autoscaling:** Scale on **`num_undelivered_messages / active_pods`** (`5–10` jobs/pod) and **`oldest_unacked_message_age_seconds`**, capped by `maxReplicaCount` to protect downstream TPM and PgBouncer."
+  },
+  {
+    "id": "fc-051",
+    "sessionId": "fund-05",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "What are the 3 timeouts every streaming LLM client must configure, and why must you propagate deadlines (`X-Request-Deadline-Ms`)?",
+    "answer": "1. **Connect Timeout (`1.0–2.0s`):** Max wait for TCP + TLS handshake.\n2. **Read / `TTFT` & Inter-Chunk Timeout (`3.0–5.0s`):** Aborts if token #1 stalls `>4s` or SSE streaming pauses `>3s` mid-answer (never leave `timeout=None`!).\n3. **End-to-End Deadline Propagation (`15–30s`):** Pass remaining time budget downstream (`X-Request-Deadline-Ms` / gRPC deadline). If retrieval took `12s` of a `15s` budget, the LLM only gets **`3s`**, preventing orphaned GPU token burn after the client already disconnected.\n4. **Socket Hygiene:** Reuse a singleton `httpx.AsyncClient` with bounded `Limits` to avoid `CLOSE_WAIT` FD leaks."
+  },
+  {
+    "id": "fc-052",
+    "sessionId": "fund-05",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "How do Full Jitter, Single-Layer Retries, and a 10% Retry Budget prevent Metastable Retry Storms (`3^4 = 81×`)?",
+    "answer": "1. **Full Jitter Formula:** Pure exponential backoff (`1s, 2s, 4s`) synchronizes 500 pods into lockstep spikes. Use **`sleep = random_uniform(0, min(cap, base * 2^attempt))`** (always honoring `Retry-After` first) and retry *only* transient errors (`429`, `502/503/504`, timeouts—never `400`/`401`).\n2. **Multi-Layer Amplification Trap:** Retrying `3×` across Browser, Gateway, Agent, and Tool client explodes `100 QPS` into **`3^4 = 81×` (`8,100 QPS`)**, keeping servers saturated even after the blip heals (**Metastable Failure**).\n3. **Mitigation:** Retry at **only 1 innermost layer** and cap retries with a **`10%` global retry token budget**."
+  },
+  {
+    "id": "fc-053",
+    "sessionId": "fund-05",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Walk through the Circuit Breaker state machine (`Closed → Open → Half-Open`), the `HALF-OPEN` stampede fix, and the 4-Rung AI Degradation Ladder.",
+    "answer": "1. **State Machine (Shared in Redis):** **`CLOSED`** tracks `60s` error rate; **`OPEN`** trips at `>50%` `429/5xx/timeout` (never count `4xx`!) over `>=20` calls, failing fast in **`<1ms`** for `30s`; **`HALF-OPEN`** probes recovery.\n2. **Single-Probe Lock:** Without a distributed `SET breaker:probe NX EX 10` lock, 40 GKE pods simultaneously fire `400` probes at `30.0s`, re-crashing the warming DB.\n3. **4-Rung AI Degradation Ladder:** `1.` Secondary region (`us-east4`) → `2.` Model downgrade (`Gemini Pro → Flash` + trimmed RAG + `response_schema`) → `3.` Semantic Cache / top-3 snippets → `4.` Async Pub/Sub handoff."
+  },
+  {
+    "id": "fc-054",
+    "sessionId": "fund-05",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "A legacy ERP tool slows from `200ms` to `25s` and threatens your entire chatbot. How do Bulkheads, Backpressure, and Load Shedding stop the outage?",
+    "answer": "1. **Why Shared Pools Die (`Little's Law`):** A `125×` latency spike (`200ms → 25s`) multiplies active held connections `125×` (`L = λ * W`), exhausting all `200` worker slots so unrelated FAQ users get `502 Bad Gateway`.\n2. **Bulkhead Isolation:** Give each dependency its own `asyncio.Semaphore` & connection pool sized to `λ × P99 × 1.5` (e.g., `max=20` for ERP), keeping `180` slots safe for healthy routes.\n3. **Backpressure & Priority Load Shedding:** Enforce bounded internal queues (`max 500`) and shed **`P2` batch/free traffic (`HTTP 503 + Retry-After`)** at `85–90%` saturation to protect `P0` live users."
+  },
+  {
+    "id": "fc-055",
+    "sessionId": "fund-05",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "When are Hedged Requests smart vs. disastrous in AI systems, and how does the Saga Pattern handle failed multi-step agent tool writes?",
+    "answer": "1. **Hedged Requests:** Fire a backup read to a second replica if a request misses its **`P95` latency** (adds `~5%` load, slashes `P99` across 10 shards from `9.6%` slow to `<1%`), cancelling the slower task immediately. **Never hedge** non-idempotent writes or heavy LLM calls near `429` TPM limits.\n2. **Saga Pattern (No Distributed `2PC`):** External REST APIs (`Stripe → ERP → CRM`) cannot share a SQL `ROLLBACK`. Checkpoint each step + `idempotency_key` in Postgres: if a step before the Pivot fails, run **Backward Compensation** (`refund_charge`); past the Pivot, use **Forward Recovery** via Pub/Sub."
+  },
+  {
+    "id": "fc-056",
+    "sessionId": "fund-06",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Explain the 4 AI Caching Layers (L1–L4) and compute the effective latency + break-even hit rate when L2 takes `20ms` vs. `2,500ms` LLM.",
+    "answer": "1. **L1 Exact Cache (`~0.5ms`):** Redis `SHA-256` of normalized prompt + `model` + `tenant` + `role`.\n2. **L2 Semantic Cache (`~20ms`):** Vector lookup (`cosine >= 0.94`) inside tenant/RBAC namespace + deterministic entity/date/negation guard.\n3. **L3 Provider Prefix / KV Cache (`0ms` gateway):** Place static system prompt + tools at token `0` (dynamic user/time at end) to skip prefill compute (`75%+` input discount).\n4. **L4 Embedding / Retrieval Cache:** Cache repeated query vectors and chunk lists.\n5. **ROI Math:** `15%` L1 + `25%` L2 cuts LLM calls `40%` (`1,505ms` avg latency); L2 breaks even on latency once `hit_rate > 20 / 2500 = 0.8%`."
+  },
+  {
+    "id": "fc-057",
+    "sessionId": "fund-06",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "Contrast Cache-Aside, Write-Through, and Write-Behind, and how do you invalidate only affected RAG cache keys when 1 PDF updates?",
+    "answer": "1. **Cache-Aside (Lazy Load):** App checks Redis first, calls LLM/DB on miss, writes to Redis with TTL. Standard for L1/L2 AI caches.\n2. **Write-Through vs. Write-Behind:** Write-Through updates cache + DB synchronously (`0` stale data, slower writes); Write-Behind buffers writes in cache and flushes asynchronously (blazing writes, risks data loss on crash).\n3. **Eviction Policies:** `LRU` (recency), `LFU` (frequency), `W-TinyLFU` (best hit-rate resistance against one-time scan bursts).\n4. **Surgical RAG Invalidation:** Maintain a Redis reverse-index set (`SADD doc_cache_refs:{doc_id} {cache_key}`) and run `UNLINK` on linked keys when `doc_id` re-indexes."
+  },
+  {
+    "id": "fc-058",
+    "sessionId": "fund-06",
+    "module": "Module 0",
+    "projectTag": "Network18 Financial News",
+    "question": "Why did an L2 Semantic Cache (`0.94` threshold) return 2024 numbers for a 2025 query (or leak executive policies)—and why is `0.999` the wrong fix?",
+    "answer": "1. **Bi-Encoder Blind Spot:** Dense embeddings capture topic (`~0.97` cosine) while blurring single digits (`2024` vs `2025`), stock tickers, and negations (`'not'`).\n2. **Why `0.999` Fails:** It destroys paraphrase hit rates (`'last day for benefits'` misses) without guaranteeing digit safety.\n3. **Two Deterministic Guards:**\n   - **Namespace Partitioning:** Scope L1 keys and L2 vector queries strictly by `tenant_id:rbac_role:kb_version` so unauthorized docs are invisible.\n   - **Entity & Negation Gate (`<1ms`):** Extract years, numbers, tickers, and negation words; force a cache miss unless every extracted hard token matches identically."
+  },
+  {
+    "id": "fc-059",
+    "sessionId": "fund-06",
+    "module": "Module 0",
+    "projectTag": "Network18 Financial News",
+    "question": "At 9:00 AM, a hot summary key expires and 400 users hit it simultaneously. How do Singleflight, TTL Jitter, and Stale-While-Revalidate stop the stampede?",
+    "answer": "1. **The Blast:** `400` cold misses × `2,200` tokens fire `880,000` tokens in one second—`3.5×` over a `250k TPM` team limit!\n2. **Singleflight Coalescing:** Only the first caller acquires `SET lock:{hash} NX EX 15` and calls Gemini; the other `399` wait briefly (`2–3s` bounded timeout) and share that single result.\n3. **TTL Jitter (`±10%`):** Randomize `3,600s ± 360s` so keys populated at the same deploy never expire together.\n4. **Stale-While-Revalidate:** Store a `55-min` soft TTL inside a `60-min` hard TTL; past `55m`, users get `<1ms` cached replies while 1 background task refreshes early."
+  },
+  {
+    "id": "fc-060",
+    "sessionId": "fund-06",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "How do you enforce dual `RPM + TPM` rate limits for streaming LLM calls when output token length is unknown upfront?",
+    "answer": "1. **Why Dual `RPM + TPM` Is Mandatory:** A `250`-token classifier hits `RPM` first (`87%` vs `23%`), while a `2,200`-token RAG call hits `TPM` first (`63%` vs `40%`)—single-dimension `RPM` lets one `50K`-token prompt drain quota.\n2. **Token Bucket vs. Sliding Window Log:** Token Bucket (`~64 B/tenant` in Redis) handles bursts cleanly; Sliding Window `ZSET` stores every timestamp (memory explodes at high QPS).\n3. **Gas-Pump Lua Pre-Auth + Reconcile:** Count `input_tokens` locally (`<1ms`), atomically deduct `input + P90_est_output` inside a **Redis Lua script (`EVALSHA`)** (preventing `10–40×` Python `GET+SET` `TOCTOU` overdrafts), then refund unused tokens post-stream."
+  },
+  {
+    "id": "fc-061",
+    "sessionId": "fund-07",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "State the core Back-of-the-Envelope time, QPS, and latency anchors you must memorize for AI system design interviews.",
+    "answer": "1. **QPS Anchors:** `1 day = 86,400s` (`~10^5 s`); `1M req/day ≈ 12 avg QPS` (`~35 QPS` at `3×` peak); always multiply `DAU × turns / 86,400` by **`peak_factor (3×)`** and **`agent_fan_out (4×)`**.\n2. **Latency Orders of Magnitude:** RAM `~100 ns` → Redis `GET` `~0.5ms` → Postgres indexed lookup `~2–5ms` → `10M`-vector HNSW `~5–15ms` → cross-region RTT `~100ms` → LLM `TTFT` `~300–800ms` → decode `25–45ms/tok` (`>95%` of total AI latency).\n3. **Throughput Sanity Anchors:** 1 Redis node `~100k read QPS`; 1 H100 GPU `~1,000–2,000 tok/s` at interactive `TPOT` SLO."
+  },
+  {
+    "id": "fc-062",
+    "sessionId": "fund-07",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Walk through the 6-step sizing chain for a 50,000-employee bank AI assistant (`17k` DAU, `6` turns/day, `4` LLM calls/turn, `3k` in / `250` out).",
+    "answer": "1. **Avg → Peak LLM QPS:** `(17,000 × 6) / 86,400 = 1.18 QPS` → `× 3 peak × 4 fan-out = 14.2 peak LLM QPS`.\n2. **Compute GPUs:** `14.2 × 250 out = 3,542 tok/s ÷ 1,500 tok/s` (SLO-safe, *not* offline max batch!) = `2.36 GPUs`.\n3. **KV-Cache Memory GPUs (`Little's Law`):** `stream_s = 0.5 + 250 × 0.025 = 6.75s` → `14.2 × 6.75 ≈ 96` streams × `3,250 tok × 128 KB` (`8B FP16 GQA`) `= 39.8 GB ÷ 40 GB = 0.99 GPUs`.\n4. **Binding Limit + Headroom:** `max(2.36, 0.99) × 1.3 (N+1/deploys) = 3.07 → 4 GPUs`."
+  },
+  {
+    "id": "fc-063",
+    "sessionId": "fund-07",
+    "module": "Module 0",
+    "projectTag": "Deloitte Slide RAG",
+    "question": "What is the HNSW Vector RAM sizing formula, and compare `10M` and `50M` (`1,536-dim`) vectors across `FP32`, `INT8`, and Binary?",
+    "answer": "1. **Formula:** `Vector RAM = N_vectors × Dimensions × bytes_per_dim × 1.5` (`1.5×` accounts for HNSW graph links + IDs).\n2. **`10M × 1,536` Vectors:** `FP32` (`4 B`) ≈ **`92 GB`** → `INT8` (`1 B`) cuts `4×` to **`~23 GB`** (fits on 1 memory-optimized node).\n3. **`50M × 1,536` Vectors:** `FP32` ≈ **`461 GB`** → `INT8` cuts `4×` to **`~115 GB`** → `Binary` (`1 bit = 0.125 B`) cuts `32×` to **`~14.4 GB`**.\n4. **Accuracy Trade-Off:** `INT8` loses `~1%` recall (and Binary `~5–8%`); recover accuracy cheaply by oversampling `top-50` and rescoring against `FP32` on disk or a Cross-Encoder."
+  },
+  {
+    "id": "fc-064",
+    "sessionId": "fund-07",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Why can self-hosted GPUs sit at 35–40% compute utilization while streaming latency explodes (`TTFT 22s`) when 16K–32K prompts launch?",
+    "answer": "1. **Memory Wall (`KV-Cache HBM Exhaustion`):** Moving from `3K` (`8B`, `128 KB/tok`) to `16K` prompts on `70B FP16` (`320 KB/tok`) swells `96` concurrent streams from `40 GB` to **`>490 GB` KV cache**—overflowing `160 GB` HBM (`vllm:gpu_cache_usage_perc = 100%`).\n2. **Preemption Death Spiral:** vLLM evicts and recomputes active prompts from scratch (`num_preemptions_total` spikes), stalling `TTFT` to `22s` while Tensor Cores idle waiting.\n3. **Fixes:** Always size `max(compute, KV_memory)` using **`P95` context length**, quantize weights & KV cache to **`FP8`**, enforce `max_model_len`, and isolate long-context jobs."
+  },
+  {
+    "id": "fc-065",
+    "sessionId": "fund-07",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "What is the Semantic Cache latency break-even formula, and what metric + 3 cost levers do you present to a CFO?",
+    "answer": "1. **Cache Latency Break-Even:** If cache lookup adds `T_overhead` (`35ms`) to save `T_llm` (`800ms`), `avg_latency = T_overhead + (1 - h) * T_llm < T_llm` solves to **`h > T_overhead / T_llm`** (`35 / 800 = 4.375%`).\n2. **CFO ROI Metric:** Report **Cost per Resolved Task** = `(LLM_calls × tokens × price) ÷ resolution_rate` (e.g., `$0.025 ÷ 0.60 = $0.042/ticket` vs. human triage), never raw `$/call`.\n3. **Cutting API Spend ~50%:** Enable **Provider Prefix Caching** (`75%+` input discount), rerank RAG to `top-5` instead of `top-20`, route simple turns to **Gemini Flash**, and cap agent loops (`max_steps = 6`)."
+  },
+  {
+    "id": "fc-066",
+    "sessionId": "fund-08",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Why does Mean latency hide outages in AI apps, why can't you average pod P99s, and how does fan-out amplify P99?",
+    "answer": "1. **Bimodal Blend:** `90%` cached hits (`50ms`) + `10%` slow LLM calls (`3,500ms`) yields a `395ms` mean—making dashboards look green while 1 in 10 users waits `3.5s`.\n2. **Don't Average Percentiles:** Averaging 20 pods' P99 values is mathematically invalid. Export raw **Histogram buckets** (tight around your SLO threshold, e.g., `0.5s, 1.0s, 1.5s, 2.0s`), **`sum by (le)` across all pods first**, then call `histogram_quantile(0.99, ...)`.\n3. **Fan-Out Tail Amplification:** `P(>=1 slow) = 1 - (1 - p)^N`. Calling `4` sequential steps with `5%` slow tails (`1 - 0.95^4 = 18.5%`) or `10` parallel calls at `P99` (`1 - 0.99^10 = 9.6%`) turns component tails into the user's common path."
+  },
+  {
+    "id": "fc-067",
+    "sessionId": "fund-08",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Distinguish SLI, SLO, SLA, and Error Budgets (`99.9%` = ? min/mo), and explain Multi-Window Burn-Rate alerting.",
+    "answer": "1. **SLI / SLO / SLA:** **SLI** is the user-facing ratio (e.g., `% requests with TTFT < 1.5s`, not CPU); **SLO** is the internal target (`99.9%` over 30d); **SLA** is the looser external contract (`99.5%`) with financial penalties.\n2. **Error Budget (`1 - SLO`):** `99.9%` allows `0.1%` bad events = **`43.2 minutes/month`** (`10,000` errors per `10M` reqs). Serial dependencies multiply (`0.999^5 = 99.5%`), requiring fallbacks to exceed provider availability.\n3. **Burn-Rate Alerting:** `burn_rate = error_rate / (1 - SLO)`. **Page** at `>14.4×` over `1h` (and `5m` short window = `2%` budget burned/hr) or `>6×` over `6h`; open a **ticket** at `>1×` over `3d`."
+  },
+  {
+    "id": "fc-068",
+    "sessionId": "fund-08",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Differentiate `TTFT`, `TPOT`, Throughput, and Goodput—if `TTFT` is `0.3s` but `TPOT` stutters at `120ms/tok`, will Prefix Caching help?",
+    "answer": "1. **`TTFT` (Time to First Token):** Queueing + **Prefill** latency (`P99 < 1.5s`).\n2. **`TPOT` / `ITL`:** `(E2E - TTFT) / (output_tokens - 1)`, driven by HBM-bandwidth-bound **Decode** (`<= 40–50ms/tok` feels smooth to human readers at `4–5 words/s`).\n3. **Throughput vs. Goodput:** Raw `tok/s` rises if you increase batch size, **but Goodput** (requests meeting *both* `TTFT` and `TPOT` SLOs) collapses once batch contention pushes `TPOT > 50ms`.\n4. **Diagnosis:** Prefix caching only accelerates prefill (`TTFT`). Fix stuttering `TPOT` via smaller batches, **`FP8` quantization**, **Speculative Decoding**, or tensor parallelism."
+  },
+  {
+    "id": "fc-069",
+    "sessionId": "fund-08",
+    "module": "Module 0",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "How do OpenTelemetry traces, Tail Sampling, and Exemplars debug a slow/wrong agent run without triggering Metric Cardinality Explosion?",
+    "answer": "1. **Trace Propagation:** Carry W3C `traceparent` across FastAPI HTTP and **Pub/Sub** attributes; emit child spans per agent step (`guardrail`, `router`, `rag`, `tool`, `gen_ai.*` tokens/model) and link long sessions with **Span Links**.\n2. **Tail Sampling (Collector):** Buffers traces until completion to keep **100% of errors and slow traces** plus `~5%` normal baselines (Head Sampling drops rare failures).\n3. **Cardinality Rule:** Never put `user_id` or `session_id` in Prometheus metric labels (`50k/hr × 12 buckets = 600k` series/hr OOMs TSDB!). Keep metrics low-cardinality (`route`, `model`, `outcome`) and link slow buckets via **Exemplars**."
+  },
+  {
+    "id": "fc-070",
+    "sessionId": "fund-08",
+    "module": "Module 0",
+    "projectTag": "Network18 Video Engine",
+    "question": "How do 'Green Dashboard Outages' happen in AI systems (200 OK in 400ms, wrong answer), and how do Quality SLOs catch them?",
+    "answer": "1. **Silent Quality Regression:** E.g., an embedding model mismatch or silent CRM timeout causes the LLM to hallucinate confidently while `99.98%` HTTP `200 OK` and `0.9s` `TTFT` keep all infra alerts green.\n2. **Online Quality SLOs:** Sample `1–5%` of completed traces asynchronously (never inline on the hot path!) to a human-calibrated **LLM-as-a-Judge** checking faithfulness, citation coverage, and policy compliance (e.g., `>= 95%` faithful over 7d).\n3. **100%-Coverage Implicit Signals + Async Jobs:** Track thumbs-down, escalation, and rephrase rates—and for **Cloud Run** video jobs, alert on job completion time, queue age, and clip precision (`~84%`)."
+  },
+  {
+    "id": "fc-071",
+    "sessionId": "session-21",
+    "module": "Module 4",
+    "projectTag": "Network18 Financial News",
+    "question": "What is BPE Tokenizer Fertility, and why did expanding from English to Hindi + pretty-printed JSON double API bills and trigger 4× faster KV HBM exhaustion?",
+    "answer": "1. **Tokenizer Fertility (`tokens / char`):** English averages `~4 chars/token` (`~0.75 words`), whereas non-Latin scripts like Hindi, dense UUIDs, and 4-space pretty JSON split into **`2.2–3×` more subword tokens**.\n2. **Cascading Physics Impact:** At identical `20 QPS`, `2.2×` fertility doubles input/output tokens (`3,000 → 6,600` in, `300 → 660` out)—doubling TPM spend, stretching stream duration (`11.3s → 23.9s`, `478` streams via Little's Law), and exploding KV demand from `244 GB` to **`1,137 GB` (`~4.6×`)**!\n3. **Fixes:** Benchmark `200K+`-vocab multilingual tokenizers (`Gemini`, `Qwen2.5`), minify tool JSON (`separators=(',', ':')`), and size HBM/TPM per language."
+  },
+  {
+    "id": "fc-072",
+    "sessionId": "session-21",
+    "module": "Module 4",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Write the exact per-token KV-Cache HBM formula and calculate how many `70B FP8` replicas (`2 × H100`) are needed for `20` QPS (`3K` in / `300` out).",
+    "answer": "1. **KV-Cache Formula:** `2 (K,V) × n_layers × n_kv_heads × head_dim × bytes_per_val`. For Llama-3-70B (`80` layers, `8` GQA KV heads, `128` dim, `2 B FP16`) = **`327,680 B = 320 KB/tok`** (`160 KB` in `FP8 KV`, vs `8×` larger `2.56 MB/tok` without GQA!).\n2. **Available KV HBM (`2 × H100 = 160 GB`):** `160 × 0.90 (CUDA reserve) - 70 GB (FP8 weights) = 74 GB` usable KV.\n3. **Dual-Constraint Fleet Math:** `226` concurrent streams × `3,300 tok × 320 KB = 244 GB ÷ 74 GB = 3.30` memory replicas; `6,000 tok/s ÷ 1,714 tok/s = 3.50` bandwidth replicas → `ceil(3.50 × 1.3) = 5` replicas (**`10 H100s`**)."
+  },
+  {
+    "id": "fc-073",
+    "sessionId": "session-21",
+    "module": "Module 4",
+    "projectTag": "Deloitte Multi-Agent",
+    "question": "Use the Roofline Model (`H100` ridge point) to explain single-stream `70B FP8` decode floor latency, and how Chunked Prefill stops 'Mid-Sentence Stalls'.",
+    "answer": "1. **H100 Roofline Ridge Point:** `1,979 TFLOP/s (FP8) ÷ 3.35 TB/s (HBM3) ≈ 591 FLOPs/byte` (`~295` in FP16). Single-stream `70B FP8` decode moves `70 GB` for `140 GFLOPs` (**`2 FLOPs/byte`**, `<0.4%` compute utilization!), setting a `2 × H100` floor of `70 GB ÷ 6.7 TB/s ≈ 10.4 ms/token`.\n2. **Monolithic Prefill Stall:** A `60K`-token prompt hogs `100%` of GPU Tensor Cores for `~2s`, freezing live SSE decode streams (`P99 ITL > 1,500ms`) even while `P50 TPOT` looks healthy (`28ms`).\n3. **Mitigations:** Enable **Chunked Prefill** (`--max-num-batched-tokens 2048`) to interleave decode steps, or **Prefill/Decode Disaggregation** over RDMA/NVLink."
   }
 ]

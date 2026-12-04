@@ -39,6 +39,7 @@ interface FlashcardPlayerProps {
 }
 
 const MODULE_LABELS: Record<string, string> = {
+  "Module 0": "Mod 0: Distributed Fundamentals",
   "Module 1": "Mod 1: Backend & Capacity",
   "Module 2": "Mod 2: RAG & Multimodal",
   "Module 3": "Mod 3: Agents & Latency",
@@ -103,7 +104,7 @@ export default function FlashcardPlayer({
   const [checkedRubric, setCheckedRubric] = useState<Record<string, boolean>>({});
 
   const uniqueModules = useMemo(
-    () => Array.from(new Set(cards.map((c) => c.module))),
+    () => Array.from(new Set(cards.map((c) => c.module))).sort(),
     [cards]
   );
 
@@ -328,7 +329,7 @@ export default function FlashcardPlayer({
               onChange={(e) => setModuleFilter(e.target.value)}
               className="rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
             >
-              <option value="ALL">All 5 Modules</option>
+              <option value="ALL">All Modules (0–5)</option>
               {uniqueModules.map((m) => (
                 <option key={m} value={m}>
                   {MODULE_LABELS[m] || m}
@@ -414,9 +415,17 @@ export default function FlashcardPlayer({
                 {activeCard.projectTag}
               </span>
               <Link
-                href={`/roadmap/${activeCard.sessionId}`}
+                href={
+                  activeCard.sessionId.startsWith("fund-")
+                    ? `/fundamentals/${activeCard.sessionId}`
+                    : `/roadmap/${activeCard.sessionId}`
+                }
                 className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 font-mono text-muted-foreground hover:text-primary hover:border-primary/40 transition-colors"
-                title="Open Source Session Notes"
+                title={
+                  activeCard.sessionId.startsWith("fund-")
+                    ? "Open Fundamentals Topic Notes"
+                    : "Open Source Session Notes"
+                }
               >
                 <span>{activeCard.sessionId}</span>
                 <ExternalLink className="h-3 w-3" />

@@ -393,7 +393,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     });
 
     // Search Flashcard topics
-    flashcardsData.slice(0, 20).forEach((fc) => {
+    flashcardsData.forEach((fc) => {
       if (
         fc.question.toLowerCase().includes(q) ||
         fc.answer.toLowerCase().includes(q)

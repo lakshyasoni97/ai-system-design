@@ -9,12 +9,14 @@ import {
   Circle,
   Clock,
   Cpu,
+  Layers,
   Maximize2,
 } from "lucide-react";
 import MarkdownArticle, { TocQuickJump } from "./MarkdownArticle";
 import ReadingList, { ReadingItem } from "./ReadingList";
 import StudyScratchpad from "./StudyScratchpad";
 import ScenarioQuiz, { QuizQuestion } from "./ScenarioQuiz";
+import FlashcardPlayer, { FlashcardItem } from "./FlashcardPlayer";
 import AudioOverviewPlayer, { AudioOverviewMeta } from "./AudioOverviewPlayer";
 import { useFocusMode } from "./FocusModeContext";
 import audioData from "@/data/audio.json";
@@ -48,6 +50,7 @@ export default function FundamentalsStudyClient({
   content,
   reading,
   quizzes = [],
+  flashcards = [],
   prev,
   next,
 }: {
@@ -55,6 +58,7 @@ export default function FundamentalsStudyClient({
   content: string;
   reading: ReadingItem[];
   quizzes?: QuizQuestion[];
+  flashcards?: FlashcardItem[];
   prev: Topic | null;
   next: Topic | null;
 }) {
@@ -129,6 +133,14 @@ export default function FundamentalsStudyClient({
         tone: "amber",
       });
     }
+    if (flashcards.length > 0) {
+      jumps.push({
+        id: "topic-flashcards",
+        label: "Flashcards",
+        badge: String(flashcards.length),
+        tone: "primary",
+      });
+    }
     return jumps;
   }, [
     topicHighlights.length,
@@ -138,6 +150,7 @@ export default function FundamentalsStudyClient({
     quizzes.length,
     quizAnsweredCount,
     quizCorrectCount,
+    flashcards.length,
   ]);
 
   return (
@@ -268,6 +281,35 @@ export default function FundamentalsStudyClient({
                   isTopicCompleted={isDone}
                   onMarkTopicCompleted={handleToggle}
                 />
+              </div>
+            )}
+            {!isFocusMode && flashcards.length > 0 && (
+              <div
+                id="topic-flashcards"
+                className="rounded-3xl border border-border bg-card p-6 shadow-sm scroll-mt-24"
+              >
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                  <div className="flex items-center gap-2.5">
+                    <Layers className="h-5 w-5 text-primary" />
+                    <div>
+                      <h2 className="text-lg font-bold text-foreground">
+                        Check Your Understanding
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Active recall testing on the core architectural trade-offs of{" "}
+                        {topic.title}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/flashcards"
+                    className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/20 transition-colors font-semibold"
+                  >
+                    All Flashcards →
+                  </Link>
+                </div>
+
+                <FlashcardPlayer cards={flashcards} compact />
               </div>
             )}
             {!isFocusMode && <ReadingList items={reading} />}

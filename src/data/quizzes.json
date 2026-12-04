@@ -4,6 +4,7 @@
     "sourceId": "fund-01",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "At 02:14 AM, your Redis primary storing active multi-agent conversation checkpoints acknowledges a write (`turn_step = 4`) to FastAPI, then suffers a kernel panic 8ms later before async replication reaches the follower. Sentinel promotes the follower to primary.",
     "question": "What happens next, and how do you prevent split-brain or silent state loss on failover?",
@@ -41,6 +42,7 @@
     "sourceId": "fund-01",
     "module": "Module 0",
     "category": "Capacity Math",
+    "tier": "deep-dive",
     "scenario": "You run a leaderless vector metadata & session store with `N = 3` replicas per partition. A customer updates their RBAC permission group (`W`), and 15ms later the RAG gateway reads their permissions (`R`) to filter documents.",
     "question": "Which quorum configuration guarantees the read never sees stale RBAC permissions (assuming no concurrent write race), while tolerating 1 dead node?",
     "options": [
@@ -77,6 +79,7 @@
     "sourceId": "fund-01",
     "module": "Module 0",
     "category": "Trade-Off",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Slide RAG",
     "scenario": "In the Deloitte Internal Asset Discovery Chatbot, a consultant uploads a new 40-slide deck (`deck_id=884`) to the primary Postgres/ChromaDB writer, gets a `200 OK`, and immediately clicks 'Query This Deck'. The query hits an async read replica lagging by 800ms and says 'Deck not found.'",
     "question": "Which consistency guarantee is broken, and what is the lowest-overhead fix that preserves read scalability?",
@@ -114,6 +117,7 @@
     "sourceId": "fund-02",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "scenario": "Your team shards a 6-node Redis prompt-cache cluster using `node = hash(cache_key) % 6`. During a traffic spike, you scale out from 6 nodes to 7 nodes (`% 7`). Instantly, cache hit rate collapses from 68% to 9%, slamming your LLM origin with 3x traffic.",
     "question": "Why did adding 1 node trigger a cache miss storm, and how does Consistent Hashing with Virtual Nodes prevent it?",
     "options": [
@@ -150,6 +154,7 @@
     "sourceId": "fund-02",
     "module": "Module 0",
     "category": "Trade-Off",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Slide RAG",
     "scenario": "A multi-tenant Vector DB holds 100M slide embeddings across 20 shards. Originally, vectors were randomly hash-partitioned by `chunk_id`, forcing every query to scatter-gather all 20 shards. P99 search latency jumped from 18ms to 140ms.",
     "question": "Why did P99 jump on 20 shards, and what partitioning change cuts both tail latency and compute by ~10x?",
@@ -187,6 +192,7 @@
     "sourceId": "fund-02",
     "module": "Module 0",
     "category": "Architecture",
+    "tier": "deep-dive",
     "projectTag": "Network18 Financial News",
     "scenario": "During Union Budget day at Network18, 40% of all scraped financial articles and user lookups reference `ticker=RELIANCE.NS`, hammering Shard #4 of your partitioned Kafka/DB cluster at 100% CPU while the other 15 shards sit at 8% CPU.",
     "question": "How do you eliminate the hot-key bottleneck on `RELIANCE.NS` without breaking the ability to query its recent articles?",
@@ -224,6 +230,7 @@
     "sourceId": "fund-03",
     "module": "Module 0",
     "category": "Trade-Off",
+    "tier": "deep-dive",
     "scenario": "You are designing an immutable LLMOps audit & trace ingestion pipeline capturing 50,000 agent step events/sec (append-heavy writes, occasional range scans by `trace_id`).",
     "question": "Why does an LSM-Tree engine (e.g., RocksDB / Cassandra / ClickHouse) outperform a classic B-Tree engine (e.g., standard Postgres) for this workload?",
     "options": [
@@ -260,6 +267,7 @@
     "sourceId": "fund-03",
     "module": "Module 0",
     "category": "Architecture",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Slide RAG",
     "scenario": "You are launching an internal RAG tool with 800,000 document chunks (`768-dim`), strict ACID transactional joins against `users`, `departments`, and `permissions` tables, and a small 3-person engineering team.",
     "question": "Which vector storage choice minimizes operational complexity and data-sync bugs at this scale?",
@@ -297,6 +305,7 @@
     "sourceId": "fund-03",
     "module": "Module 0",
     "category": "Trade-Off",
+    "tier": "deep-dive",
     "projectTag": "Network18 Financial News",
     "scenario": "At Network18, your NER pipeline writes 600+ financial articles/day, and analysts run Power BI queries aggregating sentiment across 5 years of entities (`SELECT entity, AVG(sentiment) FROM mentions GROUP BY entity`). Meanwhile, the live web app looks up single articles by `article_id` in `<10ms`.",
     "question": "How should you split storage between OLTP and OLAP?",
@@ -334,6 +343,7 @@
     "sourceId": "fund-04",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "projectTag": "Network18 Video Engine",
     "scenario": "In the Network18 Video Engine, a Pub/Sub worker pulls a 15-minute video chunk (`job_88`) with a default `ack_deadline = 60s`. FFmpeg + Gemini processing takes 4 minutes. At `t = 61s`, Pub/Sub assumes the worker died and redelivers `job_88` to Worker #2.",
     "question": "What happens without mitigation, and how do you fix both the redelivery and any remaining duplicates?",
@@ -371,6 +381,7 @@
     "sourceId": "fund-04",
     "module": "Module 0",
     "category": "Architecture",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "When a support ticket closes, FastAPI executes two steps: (1) `UPDATE tickets SET status='CLOSED'` in Postgres, then (2) `pubsub.publish('ticket.closed', ...)` to trigger CSAT evaluation. Occasionally the pod crashes or network blips between Step 1 and Step 2, leaving closed tickets un-evaluated.",
     "question": "How does the Transactional Outbox pattern eliminate this dual-write bug?",
@@ -408,6 +419,7 @@
     "sourceId": "fund-04",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "scenario": "A corrupt MP4 file with malformed headers is uploaded at 02:30 AM. Every time a worker downloads and runs FFmpeg on it, FFmpeg segfaults and crashes the container (`exit 139`). Pub/Sub nacks the message and immediately redelivers it.",
     "question": "How do you prevent this single 'poison pill' message from crashing your entire worker fleet in an infinite loop?",
     "options": [
@@ -444,6 +456,7 @@
     "sourceId": "fund-04",
     "module": "Module 0",
     "category": "Trade-Off",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Slide RAG",
     "scenario": "Your RAG document ingestion topic in Apache Kafka has `12 partitions`. Each PDF takes `5 seconds` to chunk and embed. During a 500,000-PDF bulk upload, Kubernetes scales your embedding Consumer Group from `12 pods` to `60 pods`—yet ingestion throughput stays completely flat and `48 pods` sit at `0%` utilization.",
     "question": "Why are 48 pods sitting completely idle, and how do you fix both worker scaling and future embedding-model backfills?",
@@ -481,6 +494,7 @@
     "sourceId": "fund-04",
     "module": "Module 0",
     "category": "Capacity Math",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Your async document ingestion pipeline receives `λ = 200 PDFs/sec`. Each PDF takes `W = 3 seconds` to parse and embed, and each worker pod runs `10 concurrent async coroutines`. Meanwhile, a midnight surge pushes `80,000` unacked jobs into Pub/Sub, but your GKE Horizontal Pod Autoscaler (`CPU > 70%`) stays stuck at `3 pods` because pods sit at `12% CPU` waiting on Vertex AI network I/O.",
     "question": "Using Little's Law, how many steady-state worker pods do you need for `200 PDFs/sec`, and how should autoscaling be configured?",
@@ -518,6 +532,7 @@
     "sourceId": "fund-05",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Vertex AI Gemini experiences a 3-second brownout and returns `429 Too Many Requests` to 400 concurrent agent tasks at `12:00:00.000`. All 400 tasks retry with fixed `1s, 2s, 4s` exponential backoff (no jitter).",
     "question": "What happens at `12:00:01.000`, `12:00:03.000`, and `12:00:07.000`, and what is the fix?",
@@ -555,6 +570,7 @@
     "sourceId": "fund-05",
     "module": "Module 0",
     "category": "Architecture",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Your Customer Support Orchestrator calls an external Salesforce MCP tool (timeout 10s). Salesforce goes down, hanging every tool call for 10 full seconds. FastAPI connection pools fill up, and even simple FAQ chats that don't need Salesforce begin timing out.",
     "question": "Which combination of reliability patterns stops the Salesforce outage from taking down the entire AI chatbot?",
@@ -592,6 +608,7 @@
     "sourceId": "fund-05",
     "module": "Module 0",
     "category": "2 AM Failure",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "A billing sub-agent invokes `POST /billing/refund` (`$250`) with a `3s` client timeout. The Billing API processes the refund in `3.2s`, commits it, and sends `200 OK`—right after the agent's client closed the connection with `TimeoutError`. The agent's retry logic automatically sends the `POST` again.",
     "question": "How do you prevent double-refunding the customer while keeping automatic retries safe?",
@@ -629,6 +646,7 @@
     "sourceId": "fund-05",
     "module": "Module 0",
     "category": "Capacity Math",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "A 10-second regional network blip slows Vertex AI responses from `1.5s` to `6.0s`. In your stack, the React client retries `3x`, the API Gateway retries `3x`, the LangGraph orchestrator node retries `3x`, and the HTTP SDK retries `3x`. Even after the network heals completely 10 seconds later, your cluster remains pinned at 100% saturation failing every request for the next hour.",
     "question": "What is the retry amplification factor across those 4 layers, why did the system stay dead after the blip healed, and how do you prevent it?",
@@ -666,6 +684,7 @@
     "sourceId": "fund-05",
     "module": "Module 0",
     "category": "Architecture",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "An AI Customer Support Agent executes a 3-step write chain across external APIs: `Step 1: Issue $50 Stripe Refund` -> `Step 2: Cancel Warehouse Shipment (Pivot Step)` -> `Step 3: Post Audit Note to Salesforce`. For Customer #1, Step 1 succeeds, but Step 2 fails permanently because the truck already left the warehouse.",
     "question": "Why can't you use a database `ROLLBACK` or Hedged Requests here, and how does the **Saga Pattern** keep state consistent?",
@@ -930,6 +949,7 @@
     "sourceId": "fund-08",
     "module": "Module 0",
     "category": "Observability",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Your dashboard shows `Avg (Mean) Latency = 320ms`, so the team celebrates. Meanwhile, 15% of enterprise users complain the support agent takes `6+ seconds` to start typing. Each user request triggers 4 sequential sub-calls (Guardrail -> Router -> RAG -> Tool).",
     "question": "Why did the Mean hide the outage, and how does sequential fan-out amplify P99?",
@@ -967,6 +987,7 @@
     "sourceId": "fund-08",
     "module": "Module 0",
     "category": "Observability",
+    "tier": "deep-dive",
     "scenario": "Users report that your streaming assistant starts replying fast (`0.3s`), then stutters painfully slowly word-by-word (`120ms` per token, taking 25s for 200 words). A teammate proposes adding more prompt prefix caching to fix the stutter.",
     "question": "Which metric is broken—TTFT or TPOT—and will prompt prefix caching fix the stutter?",
     "options": [
@@ -1003,6 +1024,7 @@
     "sourceId": "fund-08",
     "module": "Module 0",
     "category": "Observability",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Your GKE LLM service shows `99.95%` HTTP `200 OK` availability and `P99 TTFT = 900ms`—all green! Yet customer escalations spike because a silent upstream tokenizer/prompt tweak caused the agent to skip citations and hallucinate refund policies.",
     "question": "Why did standard infra SLOs miss this, and what should sit alongside latency/error SLOs?",
@@ -2615,5 +2637,953 @@
     ],
     "correctOptionId": "C",
     "takeaway": "Use Tiered Multi-Tenancy: pooled `tenant_id`-indexed shards with QPS quotas for thousands of SMBs, dedicated shards for mid-market, and dedicated `CMEK` clusters for regulated whales."
+  },
+  {
+    "id": "qz-fund-01-4",
+    "sourceId": "fund-01",
+    "module": "Module 0",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your global AI support platform deploys Multi-Leader user-profile databases in both `us-east` and `eu-west` so local writes finish in `5ms`. At `12:00:01.000`, a user on a corporate VPN flips their preferred support language to `French` in `eu-west` while an admin script sets it to `German` in `us-east`.",
+    "question": "Why does Multi-Leader replication struggle here compared to Single-Leader, and how do production systems handle this safely?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Multi-Leader replication automatically locks both oceans via synchronous two-phase commit before any local write returns.",
+        "trapLabel": "Trap: Misstates Multi-Leader Mechanics",
+        "explanation": "Cross-region synchronous locks would destroy the `5ms` local write latency that Multi-Leader exists to provide; Multi-Leader syncs asynchronously across regions."
+      },
+      {
+        "id": "B",
+        "text": "Use `hash(user_id) % 2` so each user writes to both leaders simultaneously on every turn.",
+        "trapLabel": "Trap: Doubles Write Latency & Fails on Partition",
+        "explanation": "Writing to both leaders removes local-write benefits and leaves conflicts unresolved if one regional link drops."
+      },
+      {
+        "id": "C",
+        "text": "Multi-Leader creates concurrent **write conflicts** when two regions edit the same record simultaneously; resolve via **CRDTs** (for mergeable state) or route mutable account state through a **Single-Leader** with regional read replicas.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "Because regional leaders accept writes independently, conflicting updates collide during async sync. Single-Leader avoids conflicts entirely, while CRDTs merge collaborative fields without silent Last-Write-Wins data loss."
+      },
+      {
+        "id": "D",
+        "text": "Always rely on Last Write Wins (`LWW`) using local server wall-clock timestamps, which guarantees zero lost updates.",
+        "trapLabel": "Trap: Clock Skew Silent Data Loss",
+        "explanation": "NTP clock skew across data centers causes `LWW` to silently drop newer writes whose server clock happens to lag by a few milliseconds."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Multi-Leader gives fast multi-region writes at the price of write conflicts; prefer Single-Leader for strict account state or CRDTs where automatic merges make sense."
+  },
+  {
+    "id": "qz-fund-01-5",
+    "sourceId": "fund-01",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your network monitoring shows `0.00%` packet loss and zero cable cuts between `us-central1` and `europe-west4` for the past 90 days. Yet your team still debates whether user profile updates should wait `150ms` for European replica confirmation or reply in `4ms`.",
+    "question": "Which theorem explains this everyday `150ms` vs. `4ms` design choice when the network is completely healthy?",
+    "options": [
+      {
+        "id": "A",
+        "text": "CAP Theorem alone, because you can choose `C` and `A` and skip `P` whenever the network is healthy.",
+        "trapLabel": "Trap: CAP Myth",
+        "explanation": "Network partitions (`P`) are a reality you cannot opt out of, and CAP says nothing about latency during normal healthy operation."
+      },
+      {
+        "id": "B",
+        "text": "Little's Law, which proves synchronous writes always double memory usage even with zero traffic.",
+        "trapLabel": "Trap: Wrong Principle",
+        "explanation": "Little's Law relates concurrency, arrival rate, and latency (`L = λ × W`), not consistency vs. latency trade-offs across replicas."
+      },
+      {
+        "id": "C",
+        "text": "Eventual Consistency Theorem, which states all databases must delay reads by `150ms` in healthy networks.",
+        "trapLabel": "Trap: Fabricated Rule",
+        "explanation": "Eventual consistency actually prioritizes fast local replies without waiting `150ms` for cross-region agreement."
+      },
+      {
+        "id": "D",
+        "text": "**PACELC**: even in the **Else (`E`)** case with zero network partitions, you still trade **Latency (`L`)** against **Consistency (`C`)** because speed-of-light cross-region acks take `~150ms`.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "CAP only governs rare partition outages (`P`); PACELC captures the 99.9% healthy **Else (`E`)** path where synchronous consistency (`EC`) costs speed-of-light latency (`EL`)."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "CAP governs rare partitions (`P`), while PACELC explains the everyday `Else (E)` trade-off between Latency (`L`) and Consistency (`C`)."
+  },
+  {
+    "id": "qz-fund-01-6",
+    "sourceId": "fund-01",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "scenario": "To save cloud spend on your GKE `etcd` / Raft metadata cluster, an engineer shrinks the consensus group from `3` nodes down to `2` nodes (or suggests `4` nodes for 'even symmetry'). At `02:00 AM`, Node 1 reboots for a kernel patch.",
+    "question": "What happens to the 2-node Raft cluster during the reboot, and why do production consensus clusters use `3` or `5` nodes instead of `2` or `4`?",
+    "options": [
+      {
+        "id": "A",
+        "text": "The 2-node cluster promotes Node 2 immediately and stays writable with `50%` of nodes alive.",
+        "trapLabel": "Trap: Violates Strict Majority Quorum",
+        "explanation": "Raft requires a strict majority (`> N/2`), which for `N = 2` is `2` nodes. One surviving node cannot form a majority without risking split-brain."
+      },
+      {
+        "id": "B",
+        "text": "The 2-node cluster **loses quorum and stalls all writes** (`majority(2) = 2`, tolerating `0` failures); odd sizes (`3` or `5`) maximize fault tolerance (`2f + 1` survives `f` crashes) because `4` nodes still survive only `1` failure.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "With `N = 2`, strict majority is `2`, so any single reboot halts consensus. With `N = 3`, majority is `2` (`f = 1`); with `N = 4`, majority is `3` (still `f = 1`!), making even counts strictly wasteful."
+      },
+      {
+        "id": "C",
+        "text": "Moving from `3` to `4` nodes doubles fault tolerance from `1` dead node to `2` dead nodes.",
+        "trapLabel": "Trap: Quorum Arithmetic Error",
+        "explanation": "In a `4`-node cluster, losing `2` nodes leaves `2`, which is not a strict majority (`> 2`). You need `5` nodes to survive `2` failures."
+      },
+      {
+        "id": "D",
+        "text": "Raft only uses odd numbers to make consistent hashing ring angles divide evenly into `360` degrees.",
+        "trapLabel": "Trap: Confuses Raft with Consistent Hashing",
+        "explanation": "Raft is a leader-election consensus protocol based on majority voting, unrelated to consistent hash ring geometry."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Consensus requires strict majority (`2f + 1` nodes for `f` failures): `2` nodes tolerate `0` crashes, and `4` nodes cost more than `3` while still surviving only `1`."
+  },
+  {
+    "id": "qz-fund-02-4",
+    "sourceId": "fund-02",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Network18 Financial News",
+    "scenario": "You shard a 4-node AI inference log database using **Range Partitioning** by `created_at` date (`Shard 0: Jan–Mar`, `Shard 1: Apr–Jun`, `Shard 2: Jul–Sep`, `Shard 3: Oct–Dec`). Today is November 14, and ingestion hits `40,000` logs/sec.",
+    "question": "What breaks on your 4-shard cluster today, and how do you fix write distribution while keeping per-day queries fast?",
+    "options": [
+      {
+        "id": "A",
+        "text": "All `4` shards share writes equally at `10,000/sec` each because timestamps are monotonically increasing.",
+        "trapLabel": "Trap: Ignores Append Locality",
+        "explanation": "Because every new log carries today's November timestamp, every single insert hashes to `Shard 3` (`Oct–Dec`)."
+      },
+      {
+        "id": "B",
+        "text": "Range partitioning triggers a `80%` key reshuffle every midnight when the date changes.",
+        "trapLabel": "Trap: Confuses Range with Modulo Hash",
+        "explanation": "Range partitions don't reshuffle existing rows at midnight; they just concentrate all new writes onto the latest range shard."
+      },
+      {
+        "id": "C",
+        "text": "Switch to `hash(timestamp) % 4` so adding a 5th shard moves almost zero historical data.",
+        "trapLabel": "Trap: Modulo Reshuffle Disaster",
+        "explanation": "Modulo hashing breaks range scans and forces `~80%` data movement when scaling from `4` to `5` shards."
+      },
+      {
+        "id": "D",
+        "text": "**100% of new writes hit `Shard 3`** while Shards `0–2` sit idle (**Hot-Spot Trap**); fix by partitioning by a **composite key `(hash(tenant_id_or_bucket), created_at)`** so writes spread evenly across shards.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Leading with a hashed prefix (or salted day bucket) spreads today's `40k/s` writes across all `4` shards while keeping each bucket sorted by `created_at` for fast time-range scans."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "Pure timestamp range partitioning creates a 100% write hotspot on the newest shard; lead with a hashed key or bucket prefix to spread writes across nodes."
+  },
+  {
+    "id": "qz-fund-02-5",
+    "sourceId": "fund-02",
+    "module": "Module 0",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your agent checkpoint table is sharded across `8` nodes by `session_id`, so fetching one active chat session hits just `1` shard. Now product asks for a history screen: `'List all past sessions for user_id = u_42'`.",
+    "question": "How do Local vs. Global Secondary Indexes differ for this `user_id` lookup?",
+    "options": [
+      {
+        "id": "A",
+        "text": "A **Local Index** lets `user_id = u_42` hit only `1` shard because `session_id` and `user_id` are always colocated automatically.",
+        "trapLabel": "Trap: Assumes Colocation Without Sharding on `user_id`",
+        "explanation": "Because the table is sharded by `session_id`, a single user's sessions sit scattered across all `8` shards."
+      },
+      {
+        "id": "B",
+        "text": "A **Global Index** requires zero cross-shard network calls during writes and never lags behind the primary table.",
+        "trapLabel": "Trap: Ignores Global Index Write Cost",
+        "explanation": "Updating a Global (term-partitioned) index on another shard requires cross-network coordination, so it is usually updated asynchronously with brief lag."
+      },
+      {
+        "id": "C",
+        "text": "A **Local Index** keeps writes fast (`1` shard) but forces **Scatter-Gather reads** across all `8` shards; a **Global Index** sharded by `user_id` serves reads from **`1` index shard** at the cost of async cross-shard write updates.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "Local (document-partitioned) indexes optimize writes and push fan-out onto reads (like sharded Vector DBs), whereas Global (term-partitioned) indexes optimize secondary-key reads via async cross-shard index maintenance."
+      },
+      {
+        "id": "D",
+        "text": "Secondary indexes are impossible on sharded databases; you must duplicate the entire table `8` times on every node.",
+        "trapLabel": "Trap: Unnecessary Full Replication",
+        "explanation": "Both Local and Global secondary indexes solve non-primary-key queries without replicating the full dataset onto every shard."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Local secondary indexes give fast single-shard writes with scatter-gather reads; Global secondary indexes give fast single-shard reads with async cross-shard writes."
+  },
+  {
+    "id": "qz-fund-02-6",
+    "sourceId": "fund-02",
+    "module": "Module 0",
+    "category": "Capacity Math",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "Your 4-node Qdrant/metadata cluster currently runs `1` physical partition per node (`4` partitions total) holding `100M` records. Traffic grows and you add `2` new nodes (`6` nodes total) during peak business hours.",
+    "question": "Why do production distributed stores pre-create **fixed logical partitions (`1,024 >> N`)** from Day 1—and how should rebalancing be scheduled?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Fixed partitions eliminate the need for Virtual Nodes or consistent hashing because `1,024` partitions only ever fit on `1,024` servers.",
+        "trapLabel": "Trap: Misunderstands Partition-to-Node Mapping",
+        "explanation": "Logical partitions decouple data placement from server count: `1,024` logical partitions are assigned across `4`, `6`, or `16` physical nodes without changing key-to-partition hashes."
+      },
+      {
+        "id": "B",
+        "text": "Creating `1,024` logical partitions upfront (`256/node` on `4` nodes) lets you cleanly reassign **`~170` whole partitions** to each new node (`~1/3` moved total) without re-hashing every key—and rebalancing must be throttled off-peak so network copying doesn't saturate I/O.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "With fixed logical partitions (`>> N`), adding nodes only transfers whole pre-built partition directories (`1,024 / 6 ≈ 171` per new node), avoiding key-by-key re-indexing—while bandwidth throttling prevents rebalancing from causing a peak-hour outage."
+      },
+      {
+        "id": "C",
+        "text": "Running `1` partition per node is better because splitting `4` huge partitions on the fly during peak load uses zero disk or network bandwidth.",
+        "trapLabel": "Trap: Splitting & Rebalancing Under Peak Load",
+        "explanation": "Splitting giant `25M`-record partitions dynamically during peak traffic consumes heavy CPU, disk, and network bandwidth right when the cluster is already stressed."
+      },
+      {
+        "id": "D",
+        "text": "With `1,024` logical partitions, adding nodes `5` and `6` forces `100%` of keys to be re-embedded and re-copied across every node.",
+        "trapLabel": "Trap: Confuses Fixed Partitions with `mod N`",
+        "explanation": "Keys map stably to their fixed partition ID (`hash(key) % 1024`), so only the subset of partitions reassigned to the new nodes actually move."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Over-partition logically on Day 1 (`1,024 >> N` nodes) so scaling out only transfers whole partitions cleanly—and throttle rebalancing away from peak traffic."
+  },
+  {
+    "id": "qz-fund-03-4",
+    "sourceId": "fund-03",
+    "module": "Module 0",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "To ship faster, a teammate proposes storing raw slide text, SharePoint RBAC permissions, and embeddings **only** inside ChromaDB/Qdrant and skipping PostgreSQL and GCS entirely. Three months later, a better embedding model launches.",
+    "question": "Why is treating a Vector DB as your System of Record an architectural trap?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Vector databases automatically delete every vector after `24` hours unless backed by Redis.",
+        "trapLabel": "Trap: Redis Is Ephemeral, Not Vector DB",
+        "explanation": "Vector DBs persist indexes on disk, whereas Redis is the volatile/TTL cache; the issue is model lock-in and weak ACID governance."
+      },
+      {
+        "id": "B",
+        "text": "Vector DBs cannot store string metadata fields alongside float arrays.",
+        "trapLabel": "Trap: Modern Vector DBs Support Payloads",
+        "explanation": "Qdrant and others store JSON payloads, but they are still built as derived ANN search indexes, not ACID transactional systems of record."
+      },
+      {
+        "id": "C",
+        "text": "Upgrading an embedding model only requires multiplying existing vectors by a `1.1×` scaling matrix inside the Vector DB.",
+        "trapLabel": "Trap: Incompatible Vector Spaces",
+        "explanation": "Different embedding models place identical sentences at completely unrelated coordinates; you must re-embed the original text from scratch."
+      },
+      {
+        "id": "D",
+        "text": "Embedding spaces are **model-specific**, and Vector DBs lack full **ACID** relational guarantees; keep **raw files in GCS** and **extracted Markdown + RBAC + hashes in Postgres** so you can rebuild the Vector DB anytime without re-running costly Vision OCR.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "A Vector DB is a derived search index. Storing raw `.pptx`/PDFs in GCS and canonical extracted text + ACLs in Postgres lets you migrate embedding models cheaply and enforce strict ACID permissions."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "A Vector DB is a derived index, never your System of Record: keep raw blobs in GCS/S3 and canonical text, hashes, and RBAC metadata in PostgreSQL."
+  },
+  {
+    "id": "qz-fund-03-5",
+    "sourceId": "fund-03",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "You are finalizing the storage diagram for an enterprise AI assistant that stores: `(1)` active `RPM/TPM` rate-limit counters, `(2)` permanent user billing & chat audit records, `(3)` `100M` LLM eval trace rows for weekly `GROUP BY` dashboards, and `(4)` `50 MB` uploaded PDFs.",
+    "question": "Which 4-store mapping matches each workload to the right storage engine?",
+    "options": [
+      {
+        "id": "A",
+        "text": "`(1)` Postgres, `(2)` Redis, `(3)` Postgres `GROUP BY`, `(4)` Postgres `BYTEA` blobs.",
+        "trapLabel": "Trap: Wrong Access Patterns Across All 4",
+        "explanation": "Hitting disk-based Postgres for every rate-limit check slows hot paths, storing `50 MB` PDFs in SQL bloats backups, and heavy `GROUP BY` scans starve live OLTP."
+      },
+      {
+        "id": "B",
+        "text": "`(1)` BigQuery, `(2)` GCS, `(3)` Redis, `(4)` Vector DB.",
+        "trapLabel": "Trap: Inverted Latency & Durability Tiers",
+        "explanation": "BigQuery takes seconds per query (useless for `<1ms` rate limits), and `100M` eval rows would exhaust Redis RAM."
+      },
+      {
+        "id": "C",
+        "text": "`(1)` **Redis** (`<1ms` atomic RAM counters), `(2)` **PostgreSQL** (`B-Tree` ACID row store), `(3)` **BigQuery** (`columnar OLAP`), `(4)` **GCS/S3** (Signed URL object store with only `gs://` URI in Postgres).",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Each engine fits its access pattern: Redis for sub-ms atomic state, Postgres for ACID lookups, BigQuery to scan only needed columns at pennies per TB, and GCS for cheap binary blobs."
+      },
+      {
+        "id": "D",
+        "text": "`(1)` Cassandra, `(2)` BigQuery, `(3)` GCS Parquet only without query engine, `(4)` Redis.",
+        "trapLabel": "Trap: Poor Fit for Billing & Blobs",
+        "explanation": "BigQuery lacks fast point-lookup ACID billing updates, and storing `50 MB` PDFs in Redis RAM is prohibitively expensive."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Use specialized stores by access pattern: Redis (hot atomic state), Postgres (ACID OLTP), BigQuery (columnar OLAP scans), and GCS/S3 (binary blobs)."
+  },
+  {
+    "id": "qz-fund-03-6",
+    "sourceId": "fund-03",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "A tenant has `1,500` tokens remaining in `tenant_token_quotas` inside Cloud SQL Postgres (`READ COMMITTED`). Two FastAPI pods handle parallel `1,500-token` requests at the exact same millisecond: both run `SELECT tokens_remaining` (`1500`), check `>= 1500` in Python, and run `UPDATE SET tokens_remaining = 0`.",
+    "question": "Which ACID anomaly just happened, and what single SQL pattern eliminates it without extra network round-trips?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Dirty Read; fix by disabling the PostgreSQL Write-Ahead Log (`WAL`) so updates commit faster.",
+        "trapLabel": "Trap: Wrong Anomaly & Destroys Durability",
+        "explanation": "Both transactions read committed data (`1500`), so it is a Lost Update—and disabling WAL compromises crash durability."
+      },
+      {
+        "id": "B",
+        "text": "**Lost Update** (non-atomic read-then-write race); fix with a single **atomic conditional `UPDATE ... SET tokens_remaining = tokens_remaining - 1500 WHERE tenant_id = $1 AND tokens_remaining >= 1500 RETURNING tokens_remaining`**.",
+        "trapLabel": "Optimal Fix",
+        "explanation": "Combining the balance guard and subtraction into one atomic `UPDATE` acquires a Postgres row lock automatically, guaranteeing the second concurrent request sees `0` rows updated and fails cleanly."
+      },
+      {
+        "id": "C",
+        "text": "Phantom Read; fix by adding `5` extra B-Tree indexes on every JSONB column of the quota table.",
+        "trapLabel": "Trap: Adds Write Amplification Without Fixing Race",
+        "explanation": "Extra indexes slow down every `UPDATE` (`5×` B-Tree writes) and do not synchronize two concurrent read-modify-write transactions."
+      },
+      {
+        "id": "D",
+        "text": "Eventual Consistency lag; fix by wrapping both Postgres and the external Vertex AI HTTP call in a single SQL `BEGIN...COMMIT` block.",
+        "trapLabel": "Trap: Cannot Hold SQL Locks Across External HTTP APIs",
+        "explanation": "Holding a database transaction open across a `3-second` external LLM HTTP call stalls connection pools and cannot roll back an already-billed external API."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Defeat SQL Lost Updates on quotas/credits with a single atomic conditional `UPDATE ... WHERE balance >= cost RETURNING balance` (or `SELECT ... FOR UPDATE`)."
+  },
+  {
+    "id": "qz-fund-04-6",
+    "sourceId": "fund-04",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "Every time an enterprise slide deck is uploaded, `3` separate teams need the event: `(1)` the RAG vector indexer, `(2)` the compliance audit archiver, and `(3)` a shadow pipeline that next month will **replay the last 14 days of uploads** to benchmark a new embedding model.",
+    "question": "Should you dispatch these events via a destructive Message Queue (`SQS`) or an Append-Only Event Log (`Kafka` / `Pub/Sub` with Retention + `Seek`)?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Use a single **SQS** queue where all 3 teams compete as consumers on the same queue.",
+        "trapLabel": "Trap: Competing Consumers Steal Messages",
+        "explanation": "In a single queue, whichever team `ACK`s a message first deletes it—so the other 2 teams never see that document, and 14-day replay is impossible."
+      },
+      {
+        "id": "B",
+        "text": "Store all `50 MB` slide decks directly inside Redis `LIST`s with no expiration.",
+        "trapLabel": "Trap: Exhausts Cluster RAM",
+        "explanation": "Storing multi-megabyte binary streams for 14 days in Redis RAM is wildly expensive and fragile compared to disk-backed event logs + GCS."
+      },
+      {
+        "id": "C",
+        "text": "Use an **Append-Only Log (`Kafka` or `Cloud Pub/Sub` with retention + `Seek`)**: non-destructive reads let independent **Consumer Groups / Subscriptions** read the same stream without interfering, and offset `seek` enables 14-day model backfills.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Append-only logs keep ordered events on disk for `7–30` days so each consumer group maintains its own offset bookmark and can rewind anytime for shadow evals or bug recovery."
+      },
+      {
+        "id": "D",
+        "text": "Call all 3 teams synchronously inside the user's upload HTTP request before returning `200 OK`.",
+        "trapLabel": "Trap: Coupling & Timeout Failure",
+        "explanation": "Synchronous fan-out makes uploads take minutes and turns a temporary hiccup in the audit archiver into a failed user upload."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Pick a destructive queue (`SQS`) for one-off task dispatch; pick an append-only log (`Kafka` / `Pub/Sub` retention) when multiple consumers or offset replay are needed."
+  },
+  {
+    "id": "qz-fund-04-7",
+    "sourceId": "fund-04",
+    "module": "Module 0",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Network18 Video Engine",
+    "scenario": "Broadcast editors at Network18 upload `2 GB` 1-hour `.mp4` studio recordings for AI highlight clipping. Cloud Pub/Sub has a `10 MB` message limit, and pushing `2 GB` through FastAPI pods causes instant `OOMKilled` crashes.",
+    "question": "How does the **Claim-Check Pattern** solve `2 GB` async video ingestion cleanly?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Base64-encode the `2 GB` video into `250` separate `10 MB` Pub/Sub messages and reassemble them inside the broker.",
+        "trapLabel": "Trap: Bloats Broker Storage & Fails Under Partial Loss",
+        "explanation": "Base64 inflates size `33%`, overwhelms broker disk/throughput, and breaks if one chunk lands on a different worker pod."
+      },
+      {
+        "id": "B",
+        "text": "Increase FastAPI pod RAM to `64 GB` and send the `2 GB` video synchronously over HTTP.",
+        "trapLabel": "Trap: Expensive Memory Bottleneck & HTTP Timeouts",
+        "explanation": "Proxy/LB timeouts drop multi-minute uploads, and holding raw `2 GB` videos in web-tier RAM wastes `100×` compute cost."
+      },
+      {
+        "id": "C",
+        "text": "Store the raw `2 GB` `.mp4` inside PostgreSQL `BYTEA` and pass the primary key over Pub/Sub.",
+        "trapLabel": "Trap: Blobs Inside OLTP Database",
+        "explanation": "Stuffing gigabyte videos into Postgres bloats WAL replication, backups, and storage bills compared to object storage."
+      },
+      {
+        "id": "D",
+        "text": "Upload the `2 GB` `.mp4` directly to **GCS via a v4 Signed URL**, and publish only a `1 KB` **Claim-Check ticket (`gs://` URI + metadata)** to Pub/Sub so workers stream the file when ready.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "The Claim-Check Pattern keeps heavy blobs in cheap object storage (`GCS/S3`) and keeps message brokers fast with lightweight `1 KB` pointers."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "Use the Claim-Check Pattern for large media/PDFs: direct client upload to GCS/S3 via Signed URL, and publish only the `1 KB` `gs://` URI to Pub/Sub or Kafka."
+  },
+  {
+    "id": "qz-fund-05-6",
+    "sourceId": "fund-05",
+    "module": "Module 0",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "At `12:00:00.000`, Vertex AI Gemini briefly hits quota and returns `429 Too Many Requests` to `500` concurrent GKE worker pods. Every pod runs pure deterministic exponential backoff (`sleep(1s)`, then `sleep(2s)`, then `sleep(4s)`).",
+    "question": "Why does pure exponential backoff still slam Vertex AI at `12:00:01` and `12:00:03`, and what fixes it?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Pure exponential backoff waits too long; switch to immediate `0ms` tight-loop retries so pods recover faster.",
+        "trapLabel": "Trap: Instant Denial-of-Service",
+        "explanation": "Zero-delay retries multiply instantaneous load on an already throttled endpoint and make `429` recovery impossible."
+      },
+      {
+        "id": "B",
+        "text": "Retry `400 Bad Request` and `401 Unauthorized` errors too, so transient quota headers clear faster.",
+        "trapLabel": "Trap: Never Retry Non-Transient `4xx` Errors",
+        "explanation": "`400` and `401` errors are permanent client/auth failures that will never succeed on retry and only waste quota."
+      },
+      {
+        "id": "C",
+        "text": "Deterministic sleeps keep all `500` pods synchronized in lockstep waves; add **Full Jitter (`random_uniform(0, min(cap, base * 2^attempt))`)**—and honor `Retry-After`—to spread retries smoothly.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "Full Jitter breaks pod synchronization so 500 retries trickle across `[0, cap]` instead of hammering the endpoint at the exact same millisecond."
+      },
+      {
+        "id": "D",
+        "text": "Increase `connect_timeout` from `1.5s` to `120s` so the server holds `429` connections open instead of retrying.",
+        "trapLabel": "Trap: Doesn't Affect Immediate `429` Responses",
+        "explanation": "`429` responses return immediately rather than hanging TCP connections, and raising timeouts only freezes worker slots during real stalls."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Pure exponential backoff synchronizes retry waves across pods; pair it with AWS Full Jitter (`random(0, min(cap, base * 2^attempt))`) and honor `Retry-After`."
+  },
+  {
+    "id": "qz-fund-05-7",
+    "sourceId": "fund-05",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Vertex AI `us-central1` experiences a 5-minute outage (`503 Service Unavailable`). Right now every incoming support request still waits `8 seconds` for a primary timeout before failing—leaving users staring at spinners.",
+    "question": "How do a **Circuit Breaker** (`Closed → Open → Half-Open`) and a **Graceful Degradation Ladder** eliminate the `8-second` wasted wait?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Trip the Circuit Breaker `OPEN` on the very first `400 Bad Request` and keep it permanently `OPEN` until an engineer manually restarts every GKE pod.",
+        "trapLabel": "Trap: False Tripping & No Auto-Recovery",
+        "explanation": "Client `4xx` errors must never trip a breaker, and the `HALF-OPEN` state exists specifically to test recovery automatically without manual restarts."
+      },
+      {
+        "id": "B",
+        "text": "Disable all timeouts when `503` errors rise so requests wait patiently until `us-central1` comes back.",
+        "trapLabel": "Trap: Worker Thread Exhaustion",
+        "explanation": "Removing timeouts freezes all server worker slots and causes a complete platform outage."
+      },
+      {
+        "id": "C",
+        "text": "Fire `3` hedged duplicate calls to `us-central1` per user click while it is returning `503`.",
+        "trapLabel": "Trap: Amplifies Load on a Failing Region",
+        "explanation": "Tripling traffic to an already-degraded region worsens the outage rather than failing over."
+      },
+      {
+        "id": "D",
+        "text": "After `>50%` `429/5xx/timeout` failures over `20+` calls, the breaker snaps **`OPEN` (`<1ms` fast-fail)** and routes down the **Degradation Ladder** (`us-east4` → `Gemini Flash` → Semantic Cache/snippets), probing recovery after `30s` with a single **`HALF-OPEN`** canary.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "A Redis-backed Circuit Breaker skips dead endpoints in `<1ms` while the Degradation Ladder preserves user utility, and a single `HALF-OPEN` probe safely detects when `us-central1` recovers."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "Use a `Closed → Open → Half-Open` Circuit Breaker to fast-fail dead LLM regions in `<1ms` and route down a Graceful Degradation Ladder (`Region 2 → Flash → Cache`)."
+  },
+  {
+    "id": "qz-fund-06-4",
+    "sourceId": "fund-06",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "An engineer enforces a `5,000` token remaining quota in Python using two separate Redis calls: `if await redis.get(key) >= cost: await redis.decrby(key, cost)`. At `10:00:00.000 AM`, a tenant script fires `50` parallel `4,000-token` requests across `20` FastAPI pods.",
+    "question": "What happens to your `5,000-token` quota limit, and how do you eliminate the race completely?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Only `1` request succeeds because Redis `GET` automatically acquires an exclusive distributed lock until `DECRBY` completes.",
+        "trapLabel": "Trap: Redis `GET` Does Not Lock Across Commands",
+        "explanation": "Separate `GET` and `DECRBY` round-trips allow other pods' commands to interleave between them (`TOCTOU` race)."
+      },
+      {
+        "id": "B",
+        "text": "Switch to a Redis `ZSET` Sliding Window Log called via Python `GET` + `ZADD`, which makes separate round-trips atomic.",
+        "trapLabel": "Trap: Still Non-Atomic & High Memory",
+        "explanation": "Splitting read and write across Python round-trips still suffers the exact same `TOCTOU` race while wasting `ZSET` memory."
+      },
+      {
+        "id": "C",
+        "text": "All `50` pods read `5,000` simultaneously and let **`200,000` tokens (`40×` overdraft)** through; move token refill, check, and deduction into an **atomic Redis Lua script (`EVALSHA`)**.",
+        "trapLabel": "Optimal Fix",
+        "explanation": "Redis executes Lua scripts single-threaded and atomically in `<0.2ms`, serializing all `50` concurrent pods so only `1` `4,000-token` request passes."
+      },
+      {
+        "id": "D",
+        "text": "Increase the Python `httpx` timeout to `30s` so parallel requests queue behind each other.",
+        "trapLabel": "Trap: Unrelated to Redis Concurrency",
+        "explanation": "HTTP client timeouts do not synchronize independent FastAPI pods reading Redis simultaneously."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Never implement rate limits with separate Python `GET` + `DECRBY` calls (`TOCTOU` overdraft); run token refill, check, and pre-auth atomically inside a Redis Lua script."
+  },
+  {
+    "id": "qz-fund-06-5",
+    "sourceId": "fund-06",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your team enables **L3 Provider Prompt Prefix Caching** on a `12,000-token` system prompt + MCP tool schema to get a `75%+` input-token discount and lower `TTFT`. Yet billing telemetry shows **`0%` prefix cache hits** across `10,000` turns.",
+    "question": "What is the most common reason L3 Prefix Caching drops to `0%`, and how do you fix prompt layout?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Prefix caching requires `cosine_similarity >= 0.99` on the system prompt via an external Qdrant lookup.",
+        "trapLabel": "Trap: Confuses L3 Prefix Cache with L2 Semantic Cache",
+        "explanation": "Provider KV prefix caching matches exact token IDs from token `0`, not embedding cosine similarity."
+      },
+      {
+        "id": "B",
+        "text": "You didn't set `temperature = 1.0`, which disables KV-cache reuse during prefill.",
+        "trapLabel": "Trap: Sampling Temperature Affects Decode, Not Prefix KV",
+        "explanation": "Sampling temperature only affects output token selection after prefill KV blocks are computed."
+      },
+      {
+        "id": "C",
+        "text": "Prefix caching only works when `100%` of the entire prompt—including the user's new question—is identical.",
+        "trapLabel": "Trap: Confuses L3 Prefix Cache with L1 Exact Cache",
+        "explanation": "L3 caches the shared *leading prefix* (system prompt + tools + static docs) even when every user's trailing question is unique."
+      },
+      {
+        "id": "D",
+        "text": "A dynamic value (`current_timestamp`, `request_id`, or `user_name`) was placed **at the top of the prompt**, invalidating `100%` of downstream KV tokens; keep the **static prefix byte-identical from token `0`** and append dynamic fields at the end.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Transformer causal attention makes every token's KV state depend on all preceding tokens. Moving dynamic timestamps/IDs to the bottom preserves a byte-identical prefix from index `0`."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "L3 Prefix/KV Caching demands a byte-identical prefix starting at token `0`; always place timestamps, `request_id`, and user queries at the very end."
+  },
+  {
+    "id": "qz-fund-06-6",
+    "sourceId": "fund-06",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "At `09:10 AM`, an executive Partner asks your Slide RAG assistant: `'Summarize our Q4 M&A severance policy'`, and the L2 Semantic Cache stores the generated answer. Ten minutes later, a summer intern asks `'What is the severance policy?'` and receives the Partner's restricted M&A summary.",
+    "question": "Why did this security leak happen, and how do you make both L1 and L2 caches RBAC-safe?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Raise the L2 cosine similarity threshold from `0.94` to `0.98` so interns and partners don't match.",
+        "trapLabel": "Trap: Threshold Doesn't Enforce Permissions",
+        "explanation": "If an intern types the exact same phrasing as the Partner, even a `0.999` threshold or L1 exact cache will still leak the restricted answer."
+      },
+      {
+        "id": "B",
+        "text": "The cache key/index lacked security scoping; partition **every L1 key and L2 vector search strictly by `tenant_id:rbac_role:kb_version`** so unauthorized roles cannot match cross-privilege entries.",
+        "trapLabel": "Optimal Fix",
+        "explanation": "Scoping cache namespaces by tenant, RBAC permission group, and knowledge-base version makes restricted answers structurally invisible to lower-privilege callers."
+      },
+      {
+        "id": "C",
+        "text": "Set Redis eviction policy to `LFU` instead of `LRU` so executive queries are evicted sooner.",
+        "trapLabel": "Trap: Eviction Policy Doesn't Isolate Tenants",
+        "explanation": "Eviction policies manage RAM capacity, not authorization boundaries."
+      },
+      {
+        "id": "D",
+        "text": "Disable Singleflight coalescing, because Singleflight shares cache entries across different tenants.",
+        "trapLabel": "Trap: Blames Singleflight Instead of Cache Key",
+        "explanation": "If the cache/coalescing key includes `tenant_id:rbac_role`, Singleflight only coalesces identical callers within the same permission scope."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Never share L1 or L2 semantic caches globally across privileges: prefix every cache lookup and vector namespace with `tenant_id:rbac_role:kb_version`."
+  },
+  {
+    "id": "qz-fund-07-4",
+    "sourceId": "fund-07",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your bank support team sizes a `4`-GPU vLLM cluster for `3,542` output tokens/sec at `3K` prompts. On month-end, Compliance turns on a `'Review Full Policy Bundle'` feature sending `16,000-token` prompts on a `70B FP16` model (`320 KB/token` KV). Compute cores drop to `35%` utilization, yet `P99 TTFT` explodes from `0.5s` to `22s`.",
+    "question": "Why did latency explode while GPU compute sat at `35%`, and how do you fix both sizing and serving?",
+    "options": [
+      {
+        "id": "A",
+        "text": "The `16K` prompts overwhelmed the `100 ns` CPU RAM bus before reaching the GPU; add more FastAPI replicas.",
+        "trapLabel": "Trap: Wrong Bottleneck",
+        "explanation": "Adding FastAPI pods does not increase GPU HBM capacity; the bottleneck is inside vLLM GPU memory."
+      },
+      {
+        "id": "B",
+        "text": "Prefill suddenly became HBM-bandwidth-bound while decode became compute-bound at `16K` context.",
+        "trapLabel": "Trap: Backwards Roofline Diagnosis",
+        "explanation": "Long `16K` prompts remain compute-bound in prefill, while the failure mode here is KV-cache capacity exhaustion in HBM."
+      },
+      {
+        "id": "C",
+        "text": "At `96` streams × `16K` tokens × `320 KB/tok`, **KV-cache demand (`>490 GB`) exceeded GPU HBM**, forcing vLLM into **preemption & prompt recomputation**; size `max(compute, KV_memory)` on **`P95` context**, quantize weights/KV to **`FP8`**, and isolate long-context pools.",
+        "trapLabel": "Optimal Fix",
+        "explanation": "`vllm:gpu_cache_usage_perc` hit `100%`, causing `num_preemptions_total` spikes that recomputed evicted prompts while Tensor Cores idled waiting. Sizing on P95 context + FP8 quantization solves the HBM wall."
+      },
+      {
+        "id": "D",
+        "text": "Switch vector search embeddings from `INT8` to `FP32` so prompts require fewer attention heads.",
+        "trapLabel": "Trap: Unrelated to LLM KV Cache",
+        "explanation": "Vector DB quantization affects retrieval RAM, not the LLM's transformer KV cache."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Low GPU compute utilization + exploding `TTFT` during long prompts signals KV-cache HBM preemption; size `max(compute, KV_memory)` on P95 context and quantize to FP8."
+  },
+  {
+    "id": "qz-fund-07-5",
+    "sourceId": "fund-07",
+    "module": "Module 0",
+    "category": "Capacity Math",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "A junior engineer estimates capacity for an internal bank assistant (`17,000` DAU × `6` user turns/day) as `102,000 ÷ 86,400 ≈ 1.18 QPS` and provisions for `1.2` LLM calls/sec. In production, the agent executes `4` LLM calls per turn (guardrail, router, RAG, synthesis) with a `3×` daytime peak factor.",
+    "question": "What is the true peak LLM call rate (`QPS`), and why did daily spend spike `6×` higher when a vague router prompt pushed loops to `10` calls plus `2.5×` tool retries?",
+    "options": [
+      {
+        "id": "A",
+        "text": "True peak is `3.54 QPS`, and `10` loops only cost `1.2×` more because chat history tokens are never re-sent on subsequent turns.",
+        "trapLabel": "Trap: Misses Fan-Out & Growing Context History",
+        "explanation": "You missed the `4×` per-turn fan-out, and every extra agent loop re-sends the entire growing conversation history as input tokens."
+      },
+      {
+        "id": "B",
+        "text": "True peak is `4.72 QPS`, and retries don't increase API spend because `429` errors never bill tokens.",
+        "trapLabel": "Trap: Misses Peak Factor & Timeout Retries",
+        "explanation": "You missed the `3×` daytime peak factor, and retries after `TTFT`/read timeouts or non-cached turns burn full input tokens."
+      },
+      {
+        "id": "C",
+        "text": "True peak is `1.18 QPS` because `4` calls per turn run sequentially, so they count as `1` call per second.",
+        "trapLabel": "Trap: Confuses Sequential Execution with Call Count",
+        "explanation": "Sequential calls still hit the LLM API `4` separate times per turn, multiplying total QPS and token load by `4×`."
+      },
+      {
+        "id": "D",
+        "text": "True baseline peak is **`~14.2 LLM QPS`** (`1.18 × 3 peak × 4 fan-out`, `12×` naive!); `10` loops + `2.5×` retries compound growing chat history into a `6×+` spend spike—prevent with **`max_steps` / `max_tokens_per_turn` caps** and P95-step budgets.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Peak factor (`3×`) and agent fan-out (`4×`) turn `1.18` user QPS into `~14.2` LLM QPS. Unbounded agent loops multiply both call count and cumulative history tokens, requiring hard step/token caps."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "Always multiply `avg_QPS` by `peak_factor (~3×)` and `agent_fan_out (~4×)`, and enforce hard `max_steps` + `max_tokens_per_turn` limits against runaway loops."
+  },
+  {
+    "id": "qz-fund-07-6",
+    "sourceId": "fund-07",
+    "module": "Module 0",
+    "category": "Trade-Off",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Each user turn in your bank assistant triggers `4` calls (`3,000` input + `250` output tokens each at `$1.25/1M` in, `$10.00/1M` out), costing `$0.025` per turn, and resolves `60%` of tickets autonomously without human handoff. Your CFO asks whether the AI bill is worth it and demands a `50%` cost cut.",
+    "question": "What unit-economics metric should you present, and which levers cut the bill `~50%` without hurting resolution rate?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Present raw `cost per API call ($0.00625)` and cut spend `50%` by deleting the RAG retrieval step so prompts shrink to `50` tokens.",
+        "trapLabel": "Trap: Hides Multi-Turn Cost & Destroys Quality",
+        "explanation": "Raw `$/call` ignores the `4×` fan-out and `60%` resolution rate, while stripping RAG context collapses answer accuracy and escalates tickets back to expensive humans."
+      },
+      {
+        "id": "B",
+        "text": "Present **Cost per Resolved Task (`$0.025 ÷ 0.60 ≈ $0.042/ticket`)** vs. human triage; cut spend `~50%` via **Provider Prefix Caching (`75%+` input discount)**, **reranking RAG to `top-5`**, and **routing simple classifier/guardrail turns to `Gemini Flash`**.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Cost per Resolved Task ties LLM spend directly to business ROI (`$0.042` vs. dollars for human agents). Targeting static prefixes, tighter top-k context, and Flash routing cuts input/tier costs by `>50%` while preserving resolution quality."
+      },
+      {
+        "id": "C",
+        "text": "Present **Gross Token Volume (`TPM`)** and switch all traffic to a `70B FP16` single-GPU server with `0%` headroom.",
+        "trapLabel": "Trap: Non-Business Metric & Unstable Provisioning",
+        "explanation": "CFOs evaluate cost per resolved outcome, not raw TPM—and `0%` headroom guarantees outages during deploys or bursts."
+      },
+      {
+        "id": "D",
+        "text": "Present `P99 TTFT` latency and cut spend `50%` by running `2×` hedged duplicate calls on every LLM turn.",
+        "trapLabel": "Trap: Doubles Cost Instead of Halving It",
+        "explanation": "Hedged LLM calls duplicate prompt tokens and increase API spend rather than reducing it."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Defend AI ROI with **Cost per Resolved Task** (`turn_cost ÷ resolution_rate`), and cut spend `~50%` using Prefix Caching, top-5 reranking, and Flash model routing."
+  },
+  {
+    "id": "qz-fund-08-4",
+    "sourceId": "fund-08",
+    "module": "Module 0",
+    "category": "Observability",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your GKE LLM gateway runs `20` pods. Each pod computes its own local `P99 TTFT` metric and exports that single float to your dashboard, which plots `AVG(pod_p99_ttft)` to report fleet P99.",
+    "question": "Why is averaging per-pod P99 values mathematically broken, and what is the right way to compute fleet P99?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Replace per-pod P99 with per-pod `Max` latency and average those across the `20` pods.",
+        "trapLabel": "Trap: Still Invalid & Noisy",
+        "explanation": "Averaging per-pod maxima is equally invalid mathematically and gets skewed by single garbage-collection outliers."
+      },
+      {
+        "id": "B",
+        "text": "Sample only `1` of the `20` pods and treat its P99 as the cluster P99.",
+        "trapLabel": "Trap: Misses Pod-Specific Skew or Restarts",
+        "explanation": "One pod may carry different traffic or miss slow routes hitting the other `19` pods."
+      },
+      {
+        "id": "C",
+        "text": "Percentiles don't compose across unequal traffic or skewed tails; export **Histogram bucket counts** (tight around your SLO, e.g., `0.5s, 1.0s, 1.5s, 2.0s`), **`sum` the buckets across all `20` pods first**, then compute `histogram_quantile(0.99, ...)`.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "Summing raw histogram bucket counts across all pods preserves the true fleet distribution before computing the 99th percentile (or direct good-event ratio `count(ttft <= 1.5s) / count(all)`)."
+      },
+      {
+        "id": "D",
+        "text": "Averaging pod P99s is exact as long as you multiply the result by `1.3` headroom.",
+        "trapLabel": "Trap: Arbitrary Multiplier Isn't a Quantile",
+        "explanation": "Multiplying an average of quantiles by `1.3` still misrepresents uneven pod loads and bimodal tail spikes."
+      }
+    ],
+    "correctOptionId": "C",
+    "takeaway": "Never average percentiles across pods: export Histogram buckets bracketed around your SLO, `sum` buckets across pods first, then compute P99."
+  },
+  {
+    "id": "qz-fund-08-5",
+    "sourceId": "fund-08",
+    "module": "Module 0",
+    "category": "Observability",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "To brag about GPU efficiency, an engineer increases vLLM's max batch size until raw server throughput rises from `2,200` to `4,000 tokens/sec`. However, user complaints surge because `35%` of live chat requests now breach the `TTFT <= 1.5s` or `TPOT <= 50ms` SLO.",
+    "question": "Which metric captures this collapse that raw `tokens/sec` throughput completely missed?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Prometheus TSDB head series count, which measures how many users clicked thumbs-down.",
+        "trapLabel": "Trap: Wrong Metric",
+        "explanation": "`prometheus_tsdb_head_series` tracks monitoring memory cardinality, not user-facing streaming quality."
+      },
+      {
+        "id": "B",
+        "text": "Mean CPU utilization across the GKE ingress pods.",
+        "trapLabel": "Trap: Infra Metric Doesn't Measure Streaming Speed",
+        "explanation": "Ingress pod CPU says nothing about GPU prefill/decode queues or whether streams met `TTFT`/`TPOT` targets."
+      },
+      {
+        "id": "C",
+        "text": "Head-sampled `P50` batch size.",
+        "trapLabel": "Trap: Median Batch Size Ignores SLO Breaches",
+        "explanation": "Higher batch size actually caused the problem by stretching per-step decode latency beyond `50ms/tok`."
+      },
+      {
+        "id": "D",
+        "text": "**Goodput**—the rate of requests meeting **ALL latency SLOs simultaneously (`TTFT <= 1.5s` AND `TPOT <= 50ms`)**; raw throughput climbed while **Goodput collapsed** by `35%`.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Raw throughput rewards over-batching even when every live stream becomes sluggish. Tuning batch size and autoscaling against Goodput protects real user experience."
+      }
+    ],
+    "correctOptionId": "D",
+    "takeaway": "Tune LLM serving against **Goodput** (requests satisfying both `TTFT` and `TPOT` SLOs), not raw `tokens/sec` throughput."
+  },
+  {
+    "id": "qz-fund-08-6",
+    "sourceId": "fund-08",
+    "module": "Module 0",
+    "category": "2 AM Failure",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "To debug slow customer chats, a developer adds `session_id` as a Prometheus label on the `llm_ttft_seconds` histogram (`12` buckets). At `50,000` sessions/hour, `600,000` new time series are created every hour until Prometheus OOMs at `02:00 AM`—blinding all alerts during a real Gemini outage.",
+    "question": "How do you prevent **Metric Cardinality Explosion** while still debugging individual slow sessions?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Keep metric labels strictly low-cardinality (`route`, `model`, `outcome`, `cache_tier`), enforce Collector label allow-lists, and put `session_id`/`user_id` on **OpenTelemetry trace attributes** linked via **Exemplars** (with Collector **Tail Sampling**).",
+        "trapLabel": "Optimal Fix",
+        "explanation": "Every unique metric label value creates an entire set of TSDB time series (`50k × 12 = 600k/hr`). Traces index per-event attributes cheaply, and Exemplars let you jump straight from a slow histogram bucket to a real trace."
+      },
+      {
+        "id": "B",
+        "text": "Switch from Tail Sampling to `1%` Head Sampling on Prometheus metric labels so only `6,000` new label values per hour hit TSDB.",
+        "trapLabel": "Trap: Doesn't Fix Unbounded Label Growth",
+        "explanation": "Sampling doesn't belong on Prometheus metric labels, and unbounded IDs still accumulate series until TSDB OOMs."
+      },
+      {
+        "id": "C",
+        "text": "Put `raw_prompt_text` in the metric label alongside `session_id` so dashboards can group identical prompts.",
+        "trapLabel": "Trap: Multiplies Cardinality Exponentially",
+        "explanation": "Raw prompt text has near-infinite cardinality and both crashes TSDB and leaks PII into monitoring."
+      },
+      {
+        "id": "D",
+        "text": "Disable all latency histograms and revert to tracking `AVG(ttft)` with zero labels.",
+        "trapLabel": "Trap: Loses Percentile & Per-Route Visibility",
+        "explanation": "A single unlabelled average hides per-model and tail regressions; low-cardinality histograms (`3 models × 20 routes × 5 statuses × 12 buckets = 3,600` series) are completely safe."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Never attach unbounded IDs (`session_id`, `user_id`) to metric labels; keep metrics low-cardinality and push per-session detail into OpenTelemetry traces + Exemplars."
+  },
+  {
+    "id": "qz-s21-4",
+    "sourceId": "session-21",
+    "module": "Module 4",
+    "category": "Capacity Math",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "You serve a dense `70B` model on a single `H100-80GB-SXM` (`3.35 TB/s` HBM3 memory bandwidth, `1,979 TFLOP/s` FP8 peak) for a low-latency single-stream benchmark. In `FP16`, weights are `140 GB` (requiring `2 × H100` just to fit weights); in `FP8`, weights are `70 GB`.",
+    "question": "At `batch = 1`, what is the physical HBM-bandwidth `TPOT` floor for `70B FP8` on `2 × H100` (`6.7 TB/s` combined bandwidth), and why does `FP8` quantization speed up decode `~2×`?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Floor is `~0.1 ms/token` because Tensor Cores execute `140 GFLOPs` at `1,979 TFLOP/s`.",
+        "trapLabel": "Trap: Uses Compute Roof Instead of HBM Bandwidth Roof",
+        "explanation": "At `batch = 1`, arithmetic intensity is only `~2 FLOPs/byte`—far below the H100's `~591 FLOPs/byte` FP8 ridge point—so HBM wire speed, not TFLOP/s, sets the floor."
+      },
+      {
+        "id": "B",
+        "text": "Floor is **`70 GB ÷ 6.7 TB/s ≈ 10.4 ms/token`**; `FP8` halves the weight bytes streamed across HBM wires on every decode step (`140 GB → 70 GB`), cutting memory-bound `TPOT` in half while freeing `74 GB` of KV HBM.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Because each decode step streams all active weights from HBM for 1 token, halving precision from `FP16` to `FP8` directly halves bytes transferred per step (`~20.9ms → ~10.4ms`) and frees HBM for KV cache."
+      },
+      {
+        "id": "C",
+        "text": "`FP8` only speeds up Prefill (`TTFT`) and has zero effect on Decode (`TPOT`) because decode is compute-bound.",
+        "trapLabel": "Trap: Swaps Prefill and Decode Bottlenecks",
+        "explanation": "Decode is HBM-bandwidth-bound at small/medium batches, so shrinking weight bytes directly accelerates decode `TPOT`."
+      },
+      {
+        "id": "D",
+        "text": "Adding Speculative Decoding at `batch = 64` reduces the `70 GB` HBM floor to `10 GB`.",
+        "trapLabel": "Trap: Speculative Decoding Hurts at High Batch",
+        "explanation": "Speculative decoding helps at low batch (`<= 16`) when Tensor Cores sit idle, but hurts latency at `batch >= 32–64` where compute is saturated."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "At low batch, single-stream decode `TPOT` floor = `active_weight_bytes ÷ HBM_bandwidth`; `FP8` weight quantization halves `TPOT` and frees crucial KV-cache HBM."
+  },
+  {
+    "id": "qz-s21-5",
+    "sourceId": "session-21",
+    "module": "Module 4",
+    "category": "Architecture",
+    "tier": "deep-dive",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your Deloitte multi-agent supervisor sets `temperature = 0` and a fixed `seed = 42` expecting bit-for-bit identical JSON tool calls across CI and production. Yet `~1%` of identical prompts still produce slightly different phrasing or occasional malformed JSON.",
+    "question": "Why does `temperature = 0` + fixed `seed` still vary under continuous batching, and how do you guarantee valid JSON in production?",
+    "options": [
+      {
+        "id": "A",
+        "text": "GPU floating-point addition isn't associative (`(a+b)+c != a+(b+c)`): **continuous batching** changes Tensor Core tile reduction order across varying peer batch sizes (`7` vs `29`), flipping near-tie logits; enforce syntax with **Constrained Decoding (`response_schema`)**.",
+        "trapLabel": "Optimal Architecture",
+        "explanation": "Tiny `~1e-5` floating-point rounding shifts from varying batch shapes flip borderline top-1 tokens and cascade downstream. Constrained decoding masks invalid tokens at sampling time for `100%` valid JSON."
+      },
+      {
+        "id": "B",
+        "text": "`temperature = 0` only applies to Prefill; Decode always forces `temperature = 0.7` inside vLLM unless `INT4` is enabled.",
+        "trapLabel": "Trap: False Statement About Sampling",
+        "explanation": "Greedy decoding (`temperature = 0`) applies to every decode step; the variance comes from non-associative floating-point kernel reductions."
+      },
+      {
+        "id": "C",
+        "text": "Disable Prefix Caching, because reusing KV cache blocks adds Gaussian noise to token logits.",
+        "trapLabel": "Trap: Prefix Caching Does Not Add Noise",
+        "explanation": "Prefix caching reuses exact precomputed KV blocks; disabling it only hurts `TTFT` and cost."
+      },
+      {
+        "id": "D",
+        "text": "Switch from `batch = 16` to `batch = 512`, because larger batches force IEEE-754 floating-point addition to become strictly associative.",
+        "trapLabel": "Trap: Floating-Point Math Is Never Associative",
+        "explanation": "IEEE-754 floating-point arithmetic is non-associative at every batch size, and `batch = 512` would destroy `TPOT` and OOM HBM."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "`temperature = 0` isn't bit-deterministic under continuous batching due to non-associative GPU float reductions; guarantee syntax with Constrained Decoding (`response_schema`)."
+  },
+  {
+    "id": "qz-s21-6",
+    "sourceId": "session-21",
+    "module": "Module 4",
+    "category": "Capacity Math",
+    "tier": "deep-dive",
+    "scenario": "You compare two `70B` architectures (`80` layers, `64` query heads, `128` head dim, `FP16` KV cache) serving `4,000-token` requests on a `2 × H100` (`160 GB`) replica with `74 GB` usable KV HBM: Model X uses Multi-Head Attention (`64` KV heads), while Model Y uses **Grouped-Query Attention (`GQA`, `8` KV heads)**.",
+    "question": "How much KV HBM per token does `GQA` (`8` KV heads) save versus `64` KV heads, and how many concurrent `4K`-token streams fit in `74 GB`?",
+    "options": [
+      {
+        "id": "A",
+        "text": "`GQA` cuts KV cache **`8×`** from `2,560 KB/tok` down to **`320 KB/tok`** (`~1.28 GB` per `4K` stream), expanding capacity from **`~7` streams** (Model X) to **`~57` concurrent streams** (Model Y).",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "`2 × 80 × 8 × 128 × 2 B = 327,680 B = 320 KB/tok` (`1.28 GB` per `4,000`-token stream → `74 / 1.28 ≈ 57` streams). Without `GQA` (`64` KV heads), `2,560 KB/tok` needs `10.24 GB/stream`, capping the entire `2 × H100` replica at just `~7` streams!"
+      },
+      {
+        "id": "B",
+        "text": "`GQA` halves KV cache by `2×` (`1,280 KB/tok`), fitting `~14` concurrent streams in `74 GB`.",
+        "trapLabel": "Trap: Arithmetic Ratio Error (`64 / 8` Is `8×`, Not `2×`)",
+        "explanation": "Reducing KV heads from `64` to `8` reduces KV tensor size linearly by `64 / 8 = 8×`."
+      },
+      {
+        "id": "C",
+        "text": "`GQA` shrinks model weight size `8×` from `70 GB` to `8.75 GB`, while leaving KV cache unchanged.",
+        "trapLabel": "Trap: Confuses GQA with Weight Quantization",
+        "explanation": "GQA reduces the `K` and `V` projection heads and their **KV cache** by `8×`; `70B` total model weights are still governed by parameter count and `FP8`/`FP16` bit-width."
+      },
+      {
+        "id": "D",
+        "text": "`GQA` cuts KV cache to `32 KB/tok`, fitting `5,700` concurrent `4K` streams on `2 × H100`.",
+        "trapLabel": "Trap: Off by `10×` Order of Magnitude",
+        "explanation": "`2 × 80 × 8 × 128 × 2 B` equals `327,680` bytes (`320 KB`), not `32 KB`—always verify the `2 × layers × kv_heads × head_dim × bytes` multiplication."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "`KV/tok = 2 × layers × kv_heads × head_dim × bytes`; `GQA` (`8` vs `64` KV heads) cuts KV HBM `8×` (`2,560 → 320 KB/tok`), multiplying concurrent stream capacity `8×`."
   }
 ]
