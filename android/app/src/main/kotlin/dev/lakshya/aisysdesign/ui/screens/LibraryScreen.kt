@@ -367,10 +367,17 @@ fun LibraryScreen(
             q.isEmpty() || it.title.lowercase().contains(q) || it.aiTieIn.lowercase().contains(q)
           }
           items(filtered, key = { it.id }) { t ->
+            val fcCount = catalog.flashcards.count { it.sessionId == t.id }
+            val qzCount = catalog.quizzes.count { it.sourceId == t.id }
+            val metaText = listOfNotNull(
+              t.readTime,
+              fcCount.takeIf { it > 0 }?.let { "$it cards" },
+              qzCount.takeIf { it > 0 }?.let { "$it MCQs" },
+            ).joinToString(" · ")
             LibraryCardItem(
               title = "Topic ${t.number}: ${t.title}",
               subtitle = t.aiTieIn,
-              meta = t.readTime,
+              meta = metaText,
               badge = if (t.status == "written") "Ready" else "Outline",
               completed = isCompleted(t.id),
               onToggle = { onToggleCompleted(t.id) },
@@ -384,10 +391,18 @@ fun LibraryScreen(
             q.isEmpty() || it.title.lowercase().contains(q) || it.projectTieIn.lowercase().contains(q)
           }.sortedBy { it.number }
           items(filtered, key = { it.id }) { s ->
+            val fcCount = catalog.flashcards.count { it.sessionId == s.id }
+            val qzCount = catalog.quizzes.count { it.sourceId == s.id }
+            val metaText = listOfNotNull(
+              "Week ${s.week}",
+              s.estimatedReadTime,
+              fcCount.takeIf { it > 0 }?.let { "$it cards" },
+              qzCount.takeIf { it > 0 }?.let { "$it MCQs" },
+            ).joinToString(" · ")
             LibraryCardItem(
               title = "S${s.number.toString().padStart(2, '0')}: ${s.title}",
               subtitle = s.projectTieIn,
-              meta = "Week ${s.week} · ${s.estimatedReadTime}",
+              meta = metaText,
               badge = if (s.status == "written") "Ready" else "Outline",
               completed = isCompleted(s.id),
               onToggle = { onToggleCompleted(s.id) },

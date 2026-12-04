@@ -98,7 +98,7 @@ fun RecallScreen(
 ) {
   var mode by remember(initialMode) { mutableIntStateOf(initialMode) }
   var selectedModule by remember { mutableStateOf("All") }
-  var dueOnly by remember { mutableStateOf(true) }
+  var dueOnly by remember(initialSourceId) { mutableStateOf(initialSourceId == null) }
   var unansweredOnly by remember { mutableStateOf(false) }
   var sourceFilter by remember(initialSourceId) { mutableStateOf(initialSourceId) }
   var showFilterSheet by remember { mutableStateOf(false) }
@@ -160,6 +160,7 @@ fun RecallScreen(
         cards = catalog.flashcards,
         studyState = studyState,
         selectedModule = selectedModule,
+        sourceFilter = sourceFilter,
         dueOnly = dueOnly,
         onShowAllCards = { dueOnly = false },
         onRate = onRateFlashcard,
@@ -268,25 +269,28 @@ fun RecallScreen(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlashcardArena(
   cards: List<Flashcard>,
   studyState: SyncedStudyState,
   selectedModule: String,
+  sourceFilter: String? = null,
   dueOnly: Boolean,
   onShowAllCards: () -> Unit,
   onRate: (String, String) -> Unit,
 ) {
   val now = remember(studyState.flashcardSRS) { System.currentTimeMillis() }
-  val filtered = remember(cards, studyState.flashcardSRS, selectedModule, dueOnly) {
+  val filtered = remember(cards, studyState.flashcardSRS, selectedModule, sourceFilter, dueOnly) {
     cards.filter { card ->
       val modMatch = selectedModule == "All" || card.module == selectedModule
+      val srcMatch = sourceFilter == null || card.sessionId == sourceFilter
       val dueMatch = !dueOnly || SrsEngine.isCardDue(studyState.flashcardSRS[card.id], now)
-      modMatch && dueMatch
+      modMatch && srcMatch && dueMatch
     }
   }
 
-  var cardIndex by remember(selectedModule, dueOnly, filtered.size) { mutableIntStateOf(0) }
+  var cardIndex by remember(selectedModule, sourceFilter, dueOnly, filtered.size) { mutableIntStateOf(0) }
   var isFlipped by remember { mutableStateOf(false) }
   var dragX by remember { mutableFloatStateOf(0f) }
   val haptics = LocalHapticFeedback.current
@@ -362,8 +366,16 @@ private fun FlashcardArena(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      FlowRow(
+        modifier = Modifier.weight(1f).padding(end = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
         TonalChip(text = currentCard.module)
+        TonalChip(
+          text = currentCard.sessionId,
+          containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
         TonalChip(
           text = currentCard.projectTag,
           containerColor = MaterialTheme.colorScheme.secondaryContainer,

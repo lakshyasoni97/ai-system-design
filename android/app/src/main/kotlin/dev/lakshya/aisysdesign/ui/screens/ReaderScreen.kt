@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -134,6 +135,7 @@ fun ReaderScreen(
   quizzes: List<QuizQuestion> = emptyList(),
   quizResults: Map<String, QuizAttempt> = emptyMap(),
   quizCount: Int,
+  flashcardCount: Int = 0,
   initialScrollIndex: Int,
   ttsState: TtsUiState,
   isRefreshingContent: Boolean,
@@ -145,6 +147,7 @@ fun ReaderScreen(
   onRecordQuizAnswer: (String, String, Boolean) -> Unit = { _, _, _ -> },
   onAddHighlight: (text: String, color: String, note: String?) -> Unit,
   onOpenQuizzes: () -> Unit,
+  onOpenFlashcards: () -> Unit = {},
   onOpenInternalResource: (String) -> Unit,
   onToggleSpeak: (String, String) -> Unit,
   onCycleTtsSpeed: () -> Unit,
@@ -715,6 +718,56 @@ fun ReaderScreen(
                         clozeState = clozeState,
                         accentColor = tierColors.accent,
                       )
+                    }
+                  }
+                }
+              }
+            }
+            if (!isFocusMode && (flashcardCount > 0 || quizCount > 0)) {
+              item(key = "topic-practice-footer") {
+                Surface(
+                  shape = RoundedCornerShape(24.dp),
+                  color = MaterialTheme.colorScheme.surfaceContainerLow,
+                  modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                  Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    Text(
+                      text = "Active Recall & Practice",
+                      style = MaterialTheme.typography.titleMedium,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                      text = "Lock in this topic with spaced-repetition flashcards and production scenario MCQs.",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                      if (flashcardCount > 0) {
+                        TactilePillButton(
+                          text = "$flashcardCount Flashcards",
+                          icon = Icons.Rounded.Style,
+                          containerColor = MaterialTheme.colorScheme.primaryContainer,
+                          contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                          onClick = onOpenFlashcards,
+                          modifier = Modifier.weight(1f),
+                        )
+                      }
+                      if (quizCount > 0) {
+                        TactilePillButton(
+                          text = "$quizCount MCQs",
+                          icon = Icons.Rounded.Quiz,
+                          containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                          onClick = onOpenQuizzes,
+                          modifier = Modifier.weight(1f),
+                        )
+                      }
                     }
                   }
                 }

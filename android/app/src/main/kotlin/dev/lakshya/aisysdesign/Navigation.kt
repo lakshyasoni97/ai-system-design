@@ -207,6 +207,10 @@ fun MainNavigation(vm: AppViewModel) {
               catalog.quizzes.filter { it.sourceId == key.itemId }
             }
             val quizCount = itemQuizzes.size
+            val itemFlashcards = remember(key.itemId, catalog) {
+              catalog.flashcards.filter { it.sessionId == key.itemId }
+            }
+            val flashcardCount = itemFlashcards.size
             val initialScroll = remember(key.itemId) { vm.getArticleScroll(key.itemId) }
             val moduleMeta = remember(key.itemType, key.itemId, catalog) {
               vm.getModuleMetaForItem(key.itemType, key.itemId)
@@ -226,6 +230,7 @@ fun MainNavigation(vm: AppViewModel) {
               quizzes = itemQuizzes,
               quizResults = studyState.quizResults,
               quizCount = quizCount,
+              flashcardCount = flashcardCount,
               initialScrollIndex = initialScroll,
               ttsState = ttsState,
               isRefreshingContent = contentSyncUi.isSyncing,
@@ -260,6 +265,10 @@ fun MainNavigation(vm: AppViewModel) {
               onOpenQuizzes = {
                 vm.stopSpeaking()
                 backStack.add(RecallRoute(initialMode = 1, sourceId = key.itemId))
+              },
+              onOpenFlashcards = {
+                vm.stopSpeaking()
+                backStack.add(RecallRoute(initialMode = 0, sourceId = key.itemId))
               },
               onOpenInternalResource = { href ->
                 val targetId = href.substringAfterLast("/")
