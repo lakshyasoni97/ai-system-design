@@ -3585,5 +3585,385 @@
     ],
     "correctOptionId": "A",
     "takeaway": "`KV/tok = 2 × layers × kv_heads × head_dim × bytes`; `GQA` (`8` vs `64` KV heads) cuts KV HBM `8×` (`2,560 → 320 KB/tok`), multiplying concurrent stream capacity `8×`."
+  },
+  {
+    "id": "qz-s22-ft-1",
+    "sourceId": "session-22",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "Your Enterprise Legal & Slide Knowledge Hub ingests `100M` files: `60%` clean digital PDFs, `25%` scanned contracts, `10%` dense multi-column financial tables, and `5%` presentation slide decks with charts.",
+    "question": "What is the smartest way to route these files so charts and tables stay accurate without blowing up your GPU budget?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Send 100% of pages to a Vision-Language Model (`VLM`) so every document gets uniform chart and layout accuracy.",
+        "trapLabel": "Trap: 20x Overkill Cost & GPU Bottleneck",
+        "explanation": "Running a GPU-heavy VLM on clean text PDFs wastes massive GPU hours and cost when a cheap CPU text-layer extractor already reads them in milliseconds."
+      },
+      {
+        "id": "B",
+        "text": "Run a cheap page-level triage router first: CPU text-layer extraction for clean PDFs, `OCR` for scans, layout models for tables, and `VLM` only for slides/charts.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Tiered routing reserves expensive `VLM` GPUs for the `5%` of visual slides/charts while letting fast CPU workers chew through `85%` of text and scanned pages."
+      },
+      {
+        "id": "C",
+        "text": "Run fast CPU text extraction on everything and ignore embedded images and slide charts.",
+        "trapLabel": "Trap: Silent Data Blindness",
+        "explanation": "Skipping images and charts makes scanned contracts return empty strings and drops key revenue numbers locked inside presentation slide graphics."
+      },
+      {
+        "id": "D",
+        "text": "Skip near-duplicate detection (`MinHash`) so every identical email attachment gets parsed separately.",
+        "trapLabel": "Trap: Wasted Compute & Index Bloat",
+        "explanation": "Without `MinHash`/`SimHash` deduplication before parsing and embedding, repeated contract copies multiply both GPU bills and noisy duplicate search hits."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Always triage by page complexity: cheap text-layer extraction on digital PDFs, `OCR` on scans, and `VLM` only on visual slides/charts."
+  },
+  {
+    "id": "qz-s22-ft-2",
+    "sourceId": "session-22",
+    "module": "Module 2",
+    "category": "2 AM Failure",
+    "tier": "fast-track",
+    "projectTag": "Network18 Sales RAG",
+    "scenario": "A legal team deletes a confidential draft merger PDF from Google Drive, and another corrupted PDF crashes your `OCR` worker pod repeatedly at 2:00 AM.",
+    "question": "Which two ingestion safeguards ensure the deleted file disappears from search immediately AND the broken PDF stops crashing healthy workers?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Write a soft-delete `Tombstone` marker immediately at delete time, and route documents failing `>3` retries to a Dead-Letter Queue (`DLQ`).",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "A `Tombstone` immediately hides deleted or `ACL`-revoked chunks before background compaction runs, while a `DLQ` quarantines poison PDFs so healthy jobs keep moving."
+      },
+      {
+        "id": "B",
+        "text": "Wait for the weekly full index rebuild to remove deleted files, and set infinite retries on the worker queue.",
+        "trapLabel": "Trap: Stale Security Leak + Infinite Crash Loop",
+        "explanation": "Waiting a week leaves confidential deleted docs searchable, and infinite retries keep the poison PDF crashing every worker pod in a loop."
+      },
+      {
+        "id": "C",
+        "text": "Store all raw PDFs inside the queue message body instead of GCS/S3 so deletes happen automatically.",
+        "trapLabel": "Trap: Violates Claim-Check Pattern",
+        "explanation": "Message brokers cap message size (typically 1-10 MB) and shouldn't store multi-megabyte files; deletes still require explicit chunk tombstones."
+      },
+      {
+        "id": "D",
+        "text": "Disable `PII` scrubbing so corrupted bytes aren't inspected by regex parsers.",
+        "trapLabel": "Trap: Compliance & Security Risk",
+        "explanation": "Disabling `PII`/secret scrubbing leaks sensitive customer data into the vector index and does not stop a broken PDF parser from crashing."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Use `Tombstones` for instant delete/`ACL` visibility and a `DLQ` (`max_delivery_attempts`) to isolate poison documents without stalling the queue."
+  },
+  {
+    "id": "qz-s23-ft-1",
+    "sourceId": "session-23",
+    "module": "Module 2",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Network18 Sales RAG",
+    "scenario": "Your RAG app splits a 40-page employment contract into fixed `256-token` slices. Retrieval finds a chunk reading *'He must pay a $50,000 penalty'*, but misses who *'He'* is and which section of the contract it came from.",
+    "question": "Which chunking upgrade keeps search matching sharp on the small sentence while giving the LLM full context and section identity?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Make every chunk `4,000 tokens` long so entire chapters fit into one vector.",
+        "trapLabel": "Trap: Embedding Dilution & Context Bloat",
+        "explanation": "Giant 4,000-token chunks blur specific facts inside a single averaged vector and blow up your `8,000-token` LLM retrieval budget with just 2 chunks."
+      },
+      {
+        "id": "B",
+        "text": "Use **Parent-Child Retrieval** (index small child chunks, return the larger parent section) plus **Contextual Chunk Headers** (`Doc > Section > Clause`).",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Small child vectors give crisp search matching, while returning the parent block + breadcrumb header tells the LLM both who *'He'* is and which clause applies."
+      },
+      {
+        "id": "C",
+        "text": "Remove all chunk overlap (`0%`) so no sentence appears twice.",
+        "trapLabel": "Trap: Boundary Cuts",
+        "explanation": "Zero overlap makes hard cuts between adjacent sentences even worse without adding parent context or section headers."
+      },
+      {
+        "id": "D",
+        "text": "Strip all markdown headers and `ACL` metadata from chunks before embedding.",
+        "trapLabel": "Trap: Loss of Structure & Access Control",
+        "explanation": "Removing headers destroys section breadcrumbs, and stripping `ACL` metadata breaks document-level security filtering."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Pair **Parent-Child Retrieval** (search small, read big) with **Contextual Chunk Headers** so short clauses never lose their subject or section."
+  },
+  {
+    "id": "qz-s23-ft-2",
+    "sourceId": "session-23",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Slide RAG",
+    "scenario": "Your team needs to index three very different formats inside one platform: Python source code files, Markdown pricing tables, and multi-slide PowerPoint decks.",
+    "question": "Which chunking approach prevents broken functions, chopped table rows, and half-split slides?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Use one global `500-character` fixed-size splitter across every file type.",
+        "trapLabel": "Trap: Decapitated Tables & Mid-Function Splits",
+        "explanation": "A blind character splitter slices Python functions in half and strips column headers off Markdown table rows."
+      },
+      {
+        "id": "B",
+        "text": "Use **Structure-Aware Chunking**: `AST` function/class boundaries for code, whole-table + header-preserving splits for tables, and 1 chunk per slide.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Respecting natural document boundaries keeps functions runnable, table cells tied to their column headers, and each slide coherent."
+      },
+      {
+        "id": "C",
+        "text": "Increase fixed overlap to `50%` everywhere so broken tables overlap into the next chunk.",
+        "trapLabel": "Trap: 2x Index RAM Cost Without Fixing Headers",
+        "explanation": "50% overlap doubles your vector count and RAM bill while still breaking rows far below row 1 away from the table's header."
+      },
+      {
+        "id": "D",
+        "text": "Concatenate all slides in a deck into one continuous paragraph and split at every period.",
+        "trapLabel": "Trap: Destroys Slide Boundaries & Bullet Structure",
+        "explanation": "Slide decks rely on per-slide titles and bullets; flattening them into sentences scrambles slide-level topics and visual context."
+      }
+    ],
+    "correctOptionId": "B",
+    "takeaway": "Match chunk boundaries to content structure: `AST` nodes for code, header-preserved blocks for tables, and slide-level chunks for decks."
+  },
+  {
+    "id": "qz-s24-ft-1",
+    "sourceId": "session-24",
+    "module": "Module 2",
+    "category": "Capacity Math",
+    "tier": "fast-track",
+    "projectTag": "ChromaDB / Enterprise Search",
+    "scenario": "Your `100M`-chunk search index currently stores `1,536-dimensional` `FP32` vectors (`~922 GB` of RAM with index overhead), blowing past your cluster memory budget.",
+    "question": "How does **Matryoshka Representation Learning (`MRL`)** let you shrink index RAM without retraining a brand-new model from scratch?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Truncate each vector to its first `512` (or `256`) dimensions and combine with `INT8` quantization, because `MRL` packs the strongest meaning into earlier dimensions.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Matryoshka models front-load semantic signal into the leading dimensions, so slicing `1536d -> 512d` + `INT8` cuts RAM by `~12x` while keeping `~96-98%` recall."
+      },
+      {
+        "id": "B",
+        "text": "Drop the first `1,024` dimensions and keep only the last `512` dimensions.",
+        "trapLabel": "Trap: Keeps Low-Information Tail",
+        "explanation": "Matryoshka nesting places coarse-to-fine meaning at the *front* (`[0:512]`); slicing off the front throws away the core semantics."
+      },
+      {
+        "id": "C",
+        "text": "Truncate document vectors to `512d` at index time while leaving user query vectors at `1,536d`.",
+        "trapLabel": "Trap: Dimension Mismatch Failure",
+        "explanation": "Dot-product / cosine search requires query and document vectors to share the exact same dimension (`512d` vs `512d`)."
+      },
+      {
+        "id": "D",
+        "text": "Pick whichever model currently ranks `#1` on the public `MTEB` leaderboard regardless of dimension or language.",
+        "trapLabel": "Trap: Leaderboard Bias",
+        "explanation": "Public `MTEB` scores reflect generic English benchmarks, not your company's multilingual queries, domain jargon, or RAM constraints."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "`Matryoshka` embeddings pack key semantics into the first `256–512` dimensions, letting you trim `3x` dims (plus `4x` with `INT8`) at minimal recall loss."
+  },
+  {
+    "id": "qz-s24-ft-2",
+    "sourceId": "session-24",
+    "module": "Module 2",
+    "category": "2 AM Failure",
+    "tier": "fast-track",
+    "projectTag": "Network18 + Deloitte RAG",
+    "scenario": "You upgrade your embedding model from `v1` (`1,536d`) to `v2` (`512d`) on a live `100M`-vector index. An engineer suggests embedding new incoming docs with `v2` directly into the `v1` collection while old docs stay on `v1`.",
+    "question": "Why does mixing `v1` and `v2` vectors in one index break search, and what is the zero-downtime migration pattern?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Different models live in incompatible vector coordinate spaces; instead, **dual-write** new docs to a **shadow index** (`v2`), backfill historical chunks, verify evals, then atomically flip the read alias.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Embeddings from `v1` and `v2` cannot be compared by cosine distance. A shadow index + dual-write keeps live traffic on `v1` until `v2` is 100% backfilled and validated."
+      },
+      {
+        "id": "B",
+        "text": "It only breaks if `v1` and `v2` have different dimensions; if both are `512d`, cosine similarity works across models.",
+        "trapLabel": "Trap: Coordinate Space Fallacy",
+        "explanation": "Even with identical dimensions, different models assign completely unrelated directions to the same text—comparing them produces random garbage."
+      },
+      {
+        "id": "C",
+        "text": "Delete the `v1` index first, take the search API offline for 72 hours, and re-embed everything cleanly.",
+        "trapLabel": "Trap: Unacceptable 3-Day Downtime",
+        "explanation": "Production RAG apps cannot go dark for 72 hours during backfill; shadow indexing gives zero downtime and instant rollback."
+      },
+      {
+        "id": "D",
+        "text": "Apply `query:` instruction prefixes to documents and `passage:` prefixes to user queries so both models align.",
+        "trapLabel": "Trap: Inverted Asymmetric Prefixes",
+        "explanation": "Asymmetric prefixes improve retrieval only *within* one asymmetric model and must match role (`query:` on queries, `passage:` on docs)—they never bridge two distinct models."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Every embedding upgrade creates a brand-new vector space: tag chunks with `embedding_version`, **dual-write** to a **shadow index**, backfill, eval, and flip the alias."
+  },
+  {
+    "id": "qz-s05-ft-1",
+    "sourceId": "session-05",
+    "module": "Module 2",
+    "category": "Trade-Off",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Asset Discovery",
+    "scenario": "Your `100M`-vector `HNSW` index stores `1,536-d` `FP32` vectors (`~614.4 GB` raw vectors + `~16.6 GB` graph links = `~631 GB` RAM), exceeding your `4 × 64 GB` (`256 GB`) cluster RAM.",
+    "question": "Which combination shrinks RAM under `256 GB` while keeping `>97%` recall and `<40ms` latency?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Apply **Scalar Quantization (`INT8`)** (cutting vector bytes `4x` to `~153.6 GB` + `~16.6 GB` graph = `~170.2 GB`, fitting in 3 shards) and rescore top candidates.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "`INT8` cuts vector payload `4x` (`~614.4 GB -> ~153.6 GB`, total `~170.2 GB`) with `<2%` recall drop, and optional full-precision rescoring on the top `100` hits restores near-exact accuracy."
+      },
+      {
+        "id": "B",
+        "text": "Switch from `HNSW` to exact brute-force flat scan so there is zero graph overhead.",
+        "trapLabel": "Trap: Catastrophic Latency Blowup",
+        "explanation": "Exact brute-force over `100M` vectors scans every vector per query, pushing search latency from `~15ms` to several seconds and still needing vector RAM."
+      },
+      {
+        "id": "C",
+        "text": "Use `Binary (1-bit)` quantization without rescoring and return the raw top-5 directly to the LLM.",
+        "trapLabel": "Trap: Un-rescored Precision Drop",
+        "explanation": "1-bit quantization compresses `32x`, which loses fine ranking order unless you over-fetch (e.g., top-100) and rescore with higher-precision vectors."
+      },
+      {
+        "id": "D",
+        "text": "Keep `FP32` vectors in `HNSW` and let the Linux OS swap index pages to slow HDD/SSD via virtual memory.",
+        "trapLabel": "Trap: Random-IO Latency Cliff",
+        "explanation": "`HNSW` hops randomly across graph nodes; OS page-fault swapping on disk turns `15ms` queries into `500ms+` P99 timeouts (unlike purpose-built `DiskANN`)."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "`INT8` scalar quantization cuts vector RAM `4x` (`PQ`/`Binary` cut `16–32x`), and over-fetching + rescoring preserves high recall."
+  },
+  {
+    "id": "qz-s05-ft-2",
+    "sourceId": "session-05",
+    "module": "Module 2",
+    "category": "2 AM Failure",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Tenant RBAC",
+    "scenario": "A junior analyst belonging to a small team (`1%` of documents) asks a question. The vector DB grabs the global `top_k = 20` vectors first and *then* filters by `acl_group = 'analyst'` (**post-filtering**).",
+    "question": "Why does the analyst frequently see `0` results even though 1,000,000 valid matching documents exist?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Post-filtering checks `ACL` permissions *after* picking only `20` global winners—at `1%` selectivity, statistically `0.2` (often zero) of those `20` belong to the analyst.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Post-filtering starves selective filters (`20 × 1% = 0.2` survivors). Production engines solve this with **filtered graph traversal (single-stage pre-filter inside HNSW)** or per-tenant partitions."
+      },
+      {
+        "id": "B",
+        "text": "Because `HNSW` automatically drops `ACL` metadata fields whenever `M >= 16`.",
+        "trapLabel": "Trap: Misunderstands M Parameter",
+        "explanation": "`M` controls how many neighbor edges each node keeps in the `HNSW` graph—it has nothing to do with stripping metadata."
+      },
+      {
+        "id": "C",
+        "text": "Because `efSearch` was set too high (`200`), causing the graph to skip the analyst's shard.",
+        "trapLabel": "Trap: Opposite Effect of efSearch",
+        "explanation": "Higher `efSearch` widens the beam search for *better* recall; it does not skip shards or delete `ACL`-permitted vectors."
+      },
+      {
+        "id": "D",
+        "text": "Remove `ACL` filters from the vector search completely and let the LLM prompt hide unauthorized chunks.",
+        "trapLabel": "Trap: Severe Security Vulnerability",
+        "explanation": "Prompts are never a security boundary—prompt injection can easily leak unauthorized chunks if `ACL` filtering isn't enforced at retrieval."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Naive **post-filtering** collapses to 0 results on tight `ACL` filters; use **single-stage filtered HNSW traversal** (or tenant-partitioned indexes)."
+  },
+  {
+    "id": "qz-s06-ft-1",
+    "sourceId": "session-06",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Network18 Financial News",
+    "scenario": "A financial analyst searches your `100M`-chunk news engine for `'Q3 EBITDA for TCS vs INFY under Section 80CCD'`. Pure dense vector search returns general Indian tech news and misses the exact stock tickers and tax code.",
+    "question": "Which Stage 1 combination catches exact tickers/codes AND conceptual meaning without brittle score-tuning?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Run **`BM25`** (keyword match) and **Dense Vector Search** in parallel, then blend their ranked lists using **Reciprocal Rank Fusion (`RRF`, `k = 60`)**.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "`BM25` nails exact acronyms (`INFY`, `80CCD`), dense search captures semantic phrasing, and `RRF` (`1 / (60 + rank)`) merges both using rank positions so incompatible raw scores never clash."
+      },
+      {
+        "id": "B",
+        "text": "Multiply raw `BM25` scores (`0..45`) by `0.5` and add them to cosine similarity (`0.0..1.0`).",
+        "trapLabel": "Trap: Uncalibrated Score Scale Mismatch",
+        "explanation": "Unbounded `BM25` scores (`15–45`) completely overwhelm `0..1` cosine similarity unless calibrated per corpus—rank-based `RRF` avoids this cleanly."
+      },
+      {
+        "id": "C",
+        "text": "Replace vector search completely with `BM25` keyword matching.",
+        "trapLabel": "Trap: Loses Synonym & Paraphrase Recall",
+        "explanation": "`BM25` alone misses conceptually related passages that use different words (like `'quarterly operating profit'` instead of `'EBITDA'`)."
+      },
+      {
+        "id": "D",
+        "text": "Run a Cross-Encoder directly across all `100M` chunks on every user query.",
+        "trapLabel": "Trap: Impossible Compute Latency",
+        "explanation": "Cross-Encoders inspect every `(query, chunk)` pair jointly; scoring `100M` chunks per query would take hours instead of milliseconds."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Run `BM25` + Dense search in parallel and blend with **`RRF` (`k = 60`)** to get both exact ticker/ID recall and semantic understanding."
+  },
+  {
+    "id": "qz-s06-ft-2",
+    "sourceId": "session-06",
+    "module": "Module 2",
+    "category": "Capacity Math",
+    "tier": "fast-track",
+    "projectTag": "Network18 Sales RAG",
+    "scenario": "Stage 1 hybrid search + `RRF` finishes in `50ms` and returns `top_k = 100` candidates. You now want a `Cross-Encoder` to pick the sharpest `top 10` chunks for the LLM within a `350ms` P99 retrieval budget.",
+    "question": "Why does a two-stage pipeline (`Stage 1 Top 100 -> Stage 2 Cross-Encoder Top 10`) beat sending all `100` chunks straight to the LLM?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Stage 2 Cross-Encoder scores `(query, chunk)` pairs jointly in small GPU batches (`~150ms` total), boosting top-10 precision (`MRR`/`nDCG`) while cutting LLM prompt tokens and noise by `10x`.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "A batched `Cross-Encoder` fits comfortably inside the `350ms` budget (`50ms + 152ms = 202ms`), removes noisy distractors, and prevents `'lost in the middle'` LLM errors."
+      },
+      {
+        "id": "B",
+        "text": "Because Cross-Encoders precompute chunk embeddings offline before the query arrives.",
+        "trapLabel": "Trap: Confuses Cross-Encoder with Bi-Encoder",
+        "explanation": "Bi-encoders precompute chunk embeddings offline; Cross-Encoders must run live at query time over `(query, chunk)` pairs."
+      },
+      {
+        "id": "C",
+        "text": "Because sending `100` chunks (`~50,000` tokens) to the LLM has zero latency or cost penalty.",
+        "trapLabel": "Trap: Huge Prefill TTFT & Token Cost Explosion",
+        "explanation": "Stuffing 100 noisy chunks into the LLM spikes `TTFT`, multiplies API spend `10x`, and lowers answer accuracy."
+      },
+      {
+        "id": "D",
+        "text": "Increase `rerank_k` from `100` to `1,000` with a slow LLM reranker so `Recall@10` reaches 100%.",
+        "trapLabel": "Trap: Blows the 350ms P99 Budget",
+        "explanation": "Reranking 1,000 pairs through an LLM or heavy cross-encoder multiplies Stage 2 batches `10x`, blowing past the `350ms` P99 SLO."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Two-stage retrieval pairs fast Stage 1 recall (`BM25 + Dense + RRF`, `~50ms`) with batched Stage 2 `Cross-Encoder` precision (`~150ms`) to feed the LLM only the cleanest top `5–10` chunks."
   }
 ]

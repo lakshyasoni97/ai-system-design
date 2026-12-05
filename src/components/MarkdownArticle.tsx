@@ -10,12 +10,19 @@ import HighlightableArticle from "./HighlightableArticle";
 import CodeBlock from "./CodeBlock";
 import ReadingPathBar from "./ReadingPathBar";
 import ArticleCalculatorBlock from "./ArticleCalculators";
+import GlossaryTerm from "./GlossaryTerm";
 import { useFocusMode } from "./FocusModeContext";
 import {
   ActiveRecallProvider,
   ClozeCodePill,
   RecallBlockquote,
 } from "./ActiveRecallContext";
+import {
+  buildGlossaryIndex,
+  extractArticleJargon,
+  GlossaryIndex,
+  lookupGlossaryExact,
+} from "@/lib/glossary";
 import {
   CoreStudyTabId,
   parseSectionBlocks,
@@ -68,6 +75,102 @@ function getChildrenText(node: React.ReactNode): string {
   return "";
 }
 
+function StrongInline({ children }: { children?: React.ReactNode }) {
+  return <strong className="font-semibold text-foreground">{children}</strong>;
+}
+
+function annotateGlossaryText(
+  text: string,
+  index: GlossaryIndex,
+  seenInBlock: Set<string>,
+  keyPrefix: string
+): React.ReactNode {
+  if (!index.regex || !text) return text;
+
+  const regex = new RegExp(index.regex.source, index.regex.flags);
+  const parts: React.ReactNode[] = [];
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let matchCounter = 0;
+
+  while ((match = regex.exec(text)) !== null) {
+    const prefixChar = match[1] || "";
+    const matchedTerm = match[2];
+    const termStart = match.index + prefixChar.length;
+    const termEnd = termStart + matchedTerm.length;
+
+    const lower = matchedTerm.toLowerCase();
+    const entry = index.byKey.get(lower);
+
+    if (!entry) continue;
+    // Prevent matching lowercase everyday words (e.g. "cap") as uppercase acronyms (e.g. "CAP")
+    if (index.shortUppercaseKeys.has(lower) && matchedTerm === lower) {
+      continue;
+    }
+    if (seenInBlock.has(entry.term)) {
+      continue;
+    }
+
+    seenInBlock.add(entry.term);
+    if (termStart > lastIdx) {
+      parts.push(text.slice(lastIdx, termStart));
+    }
+    parts.push(
+      <GlossaryTerm key={`${keyPrefix}-g-${matchCounter++}`} entry={entry}>
+        {matchedTerm}
+      </GlossaryTerm>
+    );
+    lastIdx = termEnd;
+  }
+
+  if (parts.length === 0) return text;
+  if (lastIdx < text.length) {
+    parts.push(text.slice(lastIdx));
+  }
+  return parts;
+}
+
+function annotateGlossaryNodes(
+  node: React.ReactNode,
+  index: GlossaryIndex,
+  seenInBlock: Set<string>,
+  keyPrefix = "n"
+): React.ReactNode {
+  if (!index.regex) return node;
+
+  if (typeof node === "string") {
+    return annotateGlossaryText(node, index, seenInBlock, keyPrefix);
+  }
+
+  if (Array.isArray(node)) {
+    return node.map((child, idx) =>
+      annotateGlossaryNodes(child, index, seenInBlock, `${keyPrefix}-${idx}`)
+    );
+  }
+
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    const isSafeInlineFormatting =
+      node.type === StrongInline ||
+      node.type === "strong" ||
+      node.type === "em" ||
+      node.type === "del";
+
+    if (isSafeInlineFormatting && node.props.children !== undefined) {
+      return React.cloneElement(node, {
+        ...node.props,
+        children: annotateGlossaryNodes(
+          node.props.children,
+          index,
+          seenInBlock,
+          `${keyPrefix}-el`
+        ),
+      });
+    }
+  }
+
+  return node;
+}
+
 export default function MarkdownArticle({
   content,
   diagramTitle = "Diagram",
@@ -82,6 +185,10 @@ export default function MarkdownArticle({
   footerContent,
 }: MarkdownArticleProps) {
   const parsed = useMemo(() => parseStudyArticle(content), [content]);
+  const glossaryIndex = useMemo(
+    () => buildGlossaryIndex(extractArticleJargon(parsed)),
+    [parsed]
+  );
   const { isFocusMode, setActiveTier, setArticleTitle } = useFocusMode();
 
   const defaultTab: StudyTabId =
@@ -245,16 +352,22 @@ export default function MarkdownArticle({
       ),
       p: ({ children }) => {
         const plain = getChildrenText(children).trim();
+        const annotated = annotateGlossaryNodes(
+          children,
+          glossaryIndex,
+          new Set<string>(),
+          "p"
+        );
         if (/^where\s+the\s+analogy\s+breaks:/i.test(plain)) {
           return (
             <p className="my-2.5 max-w-[65ch] rounded-r-xl border-l-2 border-amber-500/70 bg-amber-500/[0.06] px-3.5 py-2 text-xs sm:text-sm leading-relaxed text-foreground/90">
-              {children}
+              {annotated}
             </p>
           );
         }
         return (
           <p className="my-3.5 max-w-[65ch] text-[15.5px] leading-[1.75] text-foreground/95">
-            {children}
+            {annotated}
           </p>
         );
       },
@@ -268,10 +381,12 @@ export default function MarkdownArticle({
           {children}
         </ol>
       ),
-      li: ({ children }) => <li className="leading-[1.7]">{children}</li>,
-      strong: ({ children }) => (
-        <strong className="font-semibold text-foreground">{children}</strong>
+      li: ({ children }) => (
+        <li className="leading-[1.7]">
+          {annotateGlossaryNodes(children, glossaryIndex, new Set<string>(), "li")}
+        </li>
       ),
+      strong: StrongInline,
       blockquote: ({ children }) => <RecallBlockquote>{children}</RecallBlockquote>,
       hr: () => <hr className="my-6 border-border" />,
       pre: ({ children }) => <>{children}</>,
@@ -294,7 +409,7 @@ export default function MarkdownArticle({
       ),
       td: ({ children }) => (
         <td className="px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm text-foreground/90 leading-relaxed">
-          {children}
+          {annotateGlossaryNodes(children, glossaryIndex, new Set<string>(), "td")}
         </td>
       ),
       code: ({ className, children, ...props }) => {
@@ -325,14 +440,22 @@ export default function MarkdownArticle({
         if (isBlock) {
           return <CodeBlock language={lang} rawCode={rawCode} />;
         }
-        return (
+        const matchedEntry = lookupGlossaryExact(rawCode, glossaryIndex);
+        const pill = (
           <ClozeCodePill rawText={rawCode} {...props}>
             {children}
           </ClozeCodePill>
         );
+        return matchedEntry ? (
+          <GlossaryTerm entry={matchedEntry} isCode>
+            {pill}
+          </GlossaryTerm>
+        ) : (
+          pill
+        );
       },
     }),
-    [diagramTitle, resolveInlineQuizzes]
+    [diagramTitle, glossaryIndex, resolveInlineQuizzes]
   );
 
   const renderMarkdown = useCallback(

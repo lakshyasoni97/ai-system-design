@@ -1,0 +1,367 @@
+[
+  {
+    "term": "ACID",
+    "plain": "All-or-nothing database guarantee",
+    "definition": "Atomicity, Consistency, Isolation, and Durability: database transactions either commit completely or roll back cleanly on crash."
+  },
+  {
+    "term": "WAL",
+    "aliases": ["Write-Ahead Log"],
+    "plain": "Crash-safe disk journal",
+    "definition": "Append-only sequential log written to disk before updating in-memory or B-Tree pages so crashes never lose committed writes."
+  },
+  {
+    "term": "MVCC",
+    "plain": "Snapshot readers never block writers",
+    "definition": "Multi-Version Concurrency Control: keeps timestamped row versions so reads see a consistent snapshot without locking concurrent writes."
+  },
+  {
+    "term": "B-Tree",
+    "plain": "Balanced sorted disk index",
+    "definition": "Self-balancing tree index used by Postgres/MySQL that gives fast point lookups and range scans via fixed-size disk pages."
+  },
+  {
+    "term": "LSM-Tree",
+    "plain": "Append-first write-optimized index",
+    "definition": "Log-Structured Merge-Tree: buffers writes in RAM (MemTable) and flushes sorted immutable SSTables sequentially, trading read amplification for high write throughput."
+  },
+  {
+    "term": "Consistent Hashing",
+    "plain": "Minimal-movement shard ring",
+    "definition": "Hash ring partitioning scheme using virtual nodes so adding or removing a server only moves ~1/N of keys instead of reshuffling everything."
+  },
+  {
+    "term": "CAP",
+    "aliases": ["CAP Theorem"],
+    "plain": "Consistency vs. availability during a split",
+    "definition": "During a network partition (P), a distributed data store must choose between returning consistent up-to-date data (CP) or staying available with potentially stale reads (AP)."
+  },
+  {
+    "term": "PACELC",
+    "plain": "Normal-time latency vs. consistency rule",
+    "definition": "Extends CAP: if Partitioned choose Availability or Consistency; Else (normal operation) choose Latency vs. Consistency."
+  },
+  {
+    "term": "ACK",
+    "plain": "Job-finished receipt",
+    "definition": "Acknowledgement signal sent by a worker to a message broker confirming processing succeeded so the message need not be redelivered."
+  },
+  {
+    "term": "DLQ",
+    "aliases": ["Dead-Letter Queue"],
+    "plain": "Quarantine bin for poison jobs",
+    "definition": "Separate queue where messages that repeatedly fail or crash workers (beyond max_delivery_attempts) are isolated so healthy jobs aren't blocked."
+  },
+  {
+    "term": "Idempotent Consumer",
+    "aliases": ["Idempotency"],
+    "plain": "Safe to run twice without double effect",
+    "definition": "A worker or endpoint that checks a unique request/job key before applying side effects so duplicate deliveries produce the exact same result once."
+  },
+  {
+    "term": "Claim-Check Pattern",
+    "plain": "Pass a tiny pointer, not the giant file",
+    "definition": "Store large payloads (PDFs, videos, images) in object storage (GCS/S3) and send only a lightweight URI through the message broker."
+  },
+  {
+    "term": "Transactional Outbox",
+    "plain": "Atomic DB save + event publish",
+    "definition": "Write business state and an outbox event row in one ACID database transaction, then relay the event to a broker so crashes never leave orphan state."
+  },
+  {
+    "term": "Consumer Offset",
+    "plain": "Bookmark on an event log",
+    "definition": "Numeric position tracking which record a consumer group has read up to in a partition, enabling independent speeds and time-travel replay."
+  },
+  {
+    "term": "Consumer Group",
+    "plain": "Team sharing a log subscription",
+    "definition": "Set of worker instances sharing a group ID where each partition is read by one worker in the group, while different groups read the full stream independently."
+  },
+  {
+    "term": "Visibility Timeout",
+    "aliases": ["Ack Deadline"],
+    "plain": "Redelivery countdown timer",
+    "definition": "Time window a broker hides an unacknowledged message before assuming the worker crashed and handing it to another worker."
+  },
+  {
+    "term": "Circuit Breaker",
+    "plain": "Auto-trip switch on failing APIs",
+    "definition": "Safety pattern that stops calling a failing or overloaded downstream service for a cooldown window so timeouts don't cascade across callers."
+  },
+  {
+    "term": "Backpressure",
+    "plain": "Push-back when workers fall behind",
+    "definition": "Mechanism that slows down or sheds incoming producers when downstream queues or workers are saturated, preventing memory exhaustion."
+  },
+  {
+    "term": "Singleflight",
+    "aliases": ["Singleflight Coalescing"],
+    "plain": "One leader fetches, others share",
+    "definition": "Deduplicates concurrent identical cache misses so only one worker calls the expensive backend/LLM while waiting callers share its result."
+  },
+  {
+    "term": "Cache Stampede",
+    "plain": "Expiring-key traffic flood",
+    "definition": "Sudden burst of duplicate backend/LLM calls when a popular cached entry expires and hundreds of concurrent requests miss simultaneously."
+  },
+  {
+    "term": "Token Bucket",
+    "plain": "Refilling burst allowance jar",
+    "definition": "Rate-limiting algorithm that refills capacity at a steady rate up to a burst cap, rejecting requests (HTTP 429) once empty."
+  },
+  {
+    "term": "TOCTOU",
+    "plain": "Check-then-act race bug",
+    "definition": "Time-of-Check to Time-of-Use race condition where concurrent pods read the same quota/balance before either updates it, causing overdrafts."
+  },
+  {
+    "term": "RPM",
+    "plain": "Requests per minute",
+    "definition": "API rate-limit dimension capping how many individual HTTP/model calls a tenant or project can issue per minute."
+  },
+  {
+    "term": "TPM",
+    "plain": "Tokens per minute",
+    "definition": "LLM quota dimension capping total input + output tokens processed per minute, independent of request count."
+  },
+  {
+    "term": "RBAC",
+    "plain": "Role-based access permissions",
+    "definition": "Role-Based Access Control: restricts which documents, tools, or rows a user can query based on their assigned organizational roles."
+  },
+  {
+    "term": "ACL",
+    "aliases": ["ACLs"],
+    "plain": "Document permission list",
+    "definition": "Access Control List: metadata attached to each document/chunk specifying exactly which users or groups are allowed to retrieve it."
+  },
+  {
+    "term": "PII",
+    "plain": "Sensitive personal data",
+    "definition": "Personally Identifiable Information (emails, SSNs, phone numbers, API secrets) that must be detected, redacted, or vaulted before indexing or LLM calls."
+  },
+  {
+    "term": "TTFT",
+    "plain": "Wait until the first word appears",
+    "definition": "Time to First Token: total queue wait + prompt prefill latency before the user sees the first streamed output token."
+  },
+  {
+    "term": "TPOT",
+    "aliases": ["ITL"],
+    "plain": "Speed words stream out",
+    "definition": "Time Per Output Token (Inter-Token Latency): milliseconds between successive generated tokens during decode (~30-40ms feels smooth to humans)."
+  },
+  {
+    "term": "Goodput",
+    "plain": "Requests meeting every speed target",
+    "definition": "Effective throughput counting only requests that satisfy both TTFT and TPOT latency SLOs simultaneously."
+  },
+  {
+    "term": "HBM",
+    "aliases": ["HBM3"],
+    "plain": "Ultra-fast GPU chip memory",
+    "definition": "High-Bandwidth Memory stacked directly beside GPU compute cores (e.g., 80 GB at 3.35 TB/s on H100) holding model weights and KV cache."
+  },
+  {
+    "term": "KV Cache",
+    "plain": "Saved per-user attention notes",
+    "definition": "Cached Key and Value attention tensors stored in GPU HBM for each active token so decode doesn't recompute the entire prompt every step."
+  },
+  {
+    "term": "PagedAttention",
+    "plain": "Virtual-memory paging for KV cache",
+    "definition": "vLLM memory manager that stores KV cache in fixed-size non-contiguous blocks instead of one huge slab, eliminating 60-80% fragmentation."
+  },
+  {
+    "term": "GQA",
+    "plain": "Shared attention heads saving KV RAM",
+    "definition": "Grouped-Query Attention: multiple query heads share fewer Key/Value heads (e.g., 8 KV heads on 70B), shrinking KV cache RAM by 4-8x."
+  },
+  {
+    "term": "GEMM",
+    "plain": "Dense matrix-matrix multiply",
+    "definition": "General Matrix-Matrix Multiplication: parallel compute-heavy operation used during prompt prefill that saturates GPU Tensor Cores."
+  },
+  {
+    "term": "GEMV",
+    "plain": "Skinny matrix-vector multiply",
+    "definition": "General Matrix-Vector Multiplication: low-arithmetic-intensity operation at small batch sizes during decode, bottlenecked by HBM bandwidth."
+  },
+  {
+    "term": "Roofline",
+    "plain": "Compute vs. memory-bandwidth ceiling chart",
+    "definition": "Hardware performance model comparing arithmetic intensity (FLOPs/byte) against a chip's ridge point to show whether a kernel is compute- or memory-bound."
+  },
+  {
+    "term": "FP8",
+    "plain": "8-bit floating point compression",
+    "definition": "Stores weights or KV cache in 1 byte instead of 2 bytes (FP16), halving GPU memory footprint and doubling memory-bound decode speed."
+  },
+  {
+    "term": "INT8",
+    "plain": "8-bit integer quantization",
+    "definition": "Compresses 4-byte FP32 floats into 1-byte integers (4x RAM savings) for embeddings, vector indexes, or model weights with minimal accuracy loss."
+  },
+  {
+    "term": "SSE",
+    "plain": "One-way live text streaming",
+    "definition": "Server-Sent Events: lightweight HTTP stream pushing LLM tokens from server to browser as they are generated."
+  },
+  {
+    "term": "BPE",
+    "plain": "Subword text splitting",
+    "definition": "Byte-Pair Encoding: tokenizer algorithm that splits text into frequent character/subword chunks (~0.75 English words per token)."
+  },
+  {
+    "term": "Tokenizer Fertility",
+    "plain": "Extra token multiplier per word",
+    "definition": "Average tokens produced per word; non-English scripts (like Hindi) or verbose JSON often incur 2-3x fertility, multiplying cost and KV RAM."
+  },
+  {
+    "term": "Chunked Prefill",
+    "plain": "Slice huge prompts so chat doesn't freeze",
+    "definition": "Splits long prompt prefills into bounded token chunks interleaved with active decode steps so long documents don't stall live chat streams."
+  },
+  {
+    "term": "Continuous Batching",
+    "aliases": ["In-Flight Batching"],
+    "plain": "Swap finished requests out immediately",
+    "definition": "Iteration-level LLM scheduling that inserts newly arriving requests and frees completed ones at every single decode token step."
+  },
+  {
+    "term": "Speculative Decoding",
+    "plain": "Small model drafts, big model verifies",
+    "definition": "Uses a tiny draft model to guess 3-5 tokens and verifies them in one parallel target-model forward pass, speeding up low-batch decode."
+  },
+  {
+    "term": "OCR",
+    "plain": "Reading text from scanned images",
+    "definition": "Optical Character Recognition: extracts machine-readable text and bounding boxes from scanned PDFs or images that lack an embedded text layer."
+  },
+  {
+    "term": "VLM",
+    "aliases": ["Vision-Language Model"],
+    "plain": "AI that reads images, charts & slides",
+    "definition": "Vision-Language Model (e.g., Gemini Vision): understands visual layouts, charts, diagrams, and multi-column slides directly from page images."
+  },
+  {
+    "term": "MinHash",
+    "plain": "Fast near-duplicate fingerprint",
+    "definition": "Locality-sensitive hashing sketch that estimates Jaccard similarity between documents in O(1) space to catch near-duplicates before embedding."
+  },
+  {
+    "term": "SimHash",
+    "plain": "64-bit similarity fingerprint",
+    "definition": "Compact binary fingerprint where near-identical documents differ by only a few bits (small Hamming distance), great for web/crawl dedup."
+  },
+  {
+    "term": "Tombstone",
+    "plain": "Soft-delete marker before cleanup",
+    "definition": "Lightweight deletion marker written immediately so deleted/revoked docs stop appearing in search results before background compaction reclaims space."
+  },
+  {
+    "term": "HNSW",
+    "plain": "Multi-layer highway graph for vectors",
+    "definition": "Hierarchical Navigable Small World: in-memory graph index offering sub-20ms high-recall vector search by hopping across sparse express layers down to dense local neighbors."
+  },
+  {
+    "term": "IVF-PQ",
+    "plain": "Clustered buckets + compressed sub-vectors",
+    "definition": "Inverted File with Product Quantization: partitions vectors into cluster centroids and compresses coordinates into short codebook IDs to fit 100M+ vectors in RAM or disk."
+  },
+  {
+    "term": "Scalar Quantization",
+    "plain": "Round vector numbers to 1 byte",
+    "definition": "Maps each 32-bit float dimension independently to an 8-bit integer (INT8), cutting vector RAM 4x with ~98-99% recall retention."
+  },
+  {
+    "term": "Product Quantization",
+    "aliases": ["PQ"],
+    "plain": "Replace vector slices with codebook IDs",
+    "definition": "Splits a high-dimensional vector into sub-vectors and stores only 1-byte centroid IDs per slice, achieving 16-64x memory compression."
+  },
+  {
+    "term": "Binary Quantization",
+    "plain": "1-bit sign compression per dimension",
+    "definition": "Compresses each float dimension to a single sign bit (32x RAM reduction), paired with fast Hamming distance and full-precision top-K rescoring."
+  },
+  {
+    "term": "Matryoshka",
+    "aliases": ["MRL", "Matryoshka Embeddings"],
+    "plain": "Nesting-doll trimmable vectors",
+    "definition": "Matryoshka Representation Learning: trains embeddings so the first 256 or 512 dimensions already pack most semantic signal, allowing cheap truncation without retraining."
+  },
+  {
+    "term": "Bi-Encoder",
+    "plain": "Embed query and doc separately",
+    "definition": "Encodes documents offline into vectors and embeds the user query once at search time for fast millisecond vector lookup."
+  },
+  {
+    "term": "Cross-Encoder",
+    "plain": "Deep joint reader for top candidates",
+    "definition": "Feeds query + candidate chunk together through full cross-attention to score exact relevance; too slow for 100M docs, ideal for Stage 2 reranking."
+  },
+  {
+    "term": "ColBERT",
+    "aliases": ["Late Interaction"],
+    "plain": "Token-level MaxSim matching",
+    "definition": "Stores per-token vectors for documents and computes fast MaxSim interactions at query time, bridging bi-encoder speed and cross-encoder accuracy."
+  },
+  {
+    "term": "SPLADE",
+    "plain": "Learned sparse keyword expansion",
+    "definition": "Neural sparse retriever that predicts weighted vocabulary terms (including synonyms) so exact inverted indexes gain semantic recall."
+  },
+  {
+    "term": "BM25",
+    "plain": "Smart keyword frequency ranking",
+    "definition": "Classic lexical retrieval formula weighting term frequency, document length, and inverse document frequency—unbeatable for exact tickers, IDs, and acronyms."
+  },
+  {
+    "term": "RRF",
+    "aliases": ["Reciprocal Rank Fusion"],
+    "plain": "Rank-based list blender",
+    "definition": "Merges ranked lists from incompatible scorers (e.g., BM25 + dense cosine) using sum(1 / (60 + rank)) without needing score normalization."
+  },
+  {
+    "term": "Recall@k",
+    "plain": "Did the right doc land in top K?",
+    "definition": "Fraction of queries where all relevant ground-truth chunks appear inside the top K retrieved results."
+  },
+  {
+    "term": "MRR",
+    "plain": "How high is the first right answer?",
+    "definition": "Mean Reciprocal Rank: average of 1/rank of the first relevant result across queries (1.0 if always #1, 0.5 if #2)."
+  },
+  {
+    "term": "nDCG",
+    "plain": "Graded ranking quality score",
+    "definition": "Normalized Discounted Cumulative Gain: rewards putting highly relevant chunks near rank #1 over barely relevant ones."
+  },
+  {
+    "term": "HyDE",
+    "plain": "Hypothetical answer search",
+    "definition": "Hypothetical Document Embeddings: asks an LLM to draft an imaginary ideal answer first, then embeds that draft to retrieve matching real documents."
+  },
+  {
+    "term": "GraphRAG",
+    "plain": "Entity-relationship graph retrieval",
+    "definition": "Extracts entities and edges into a knowledge graph alongside chunks so multi-hop global or relationship queries traverse connections rather than pure vector similarity."
+  },
+  {
+    "term": "RAG Triad",
+    "plain": "3-axis RAG quality check",
+    "definition": "Evaluates Context Relevance (retrieval quality), Groundedness / Faithfulness (no hallucinations vs. context), and Answer Relevance (answers the user)."
+  },
+  {
+    "term": "LoRA",
+    "plain": "Tiny plug-in fine-tuning adapters",
+    "definition": "Low-Rank Adaptation: freezes base LLM weights and trains small low-rank adapter matrices (<1% params) so one base model can serve many tasks."
+  },
+  {
+    "term": "QLoRA",
+    "plain": "4-bit quantized LoRA training",
+    "definition": "Loads frozen base model weights in 4-bit NormalFloat while training LoRA adapters in BF16, letting a 70B model fine-tune on a single 48-80GB GPU."
+  }
+]

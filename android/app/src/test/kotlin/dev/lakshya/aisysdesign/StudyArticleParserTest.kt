@@ -61,6 +61,30 @@ class StudyArticleParserTest {
   }
 
   @Test
+  fun enforcesMonotonicTierOrderAcrossAllArticles() {
+    val tierOrder = mapOf(
+      StudyTabId.FAST_TRACK to 1,
+      StudyTabId.DEEP_DIVE to 2,
+      StudyTabId.INTERVIEW to 3,
+    )
+    val allPaths = (1..8).map { "fundamentals/fund-${it.toString().padStart(2, '0')}.md" } +
+      (1..31).map { "sessions/session-${it.toString().padStart(2, '0')}.md" }
+
+    allPaths.forEach { relPath ->
+      val parsed = StudyArticleParser.parseStudyArticle(readContentFile(relPath))
+      var prevOrder = 0
+      parsed.sections.forEach { sec ->
+        val currentOrder = tierOrder[sec.tab] ?: 0
+        assertTrue(
+          "Out-of-order section '${sec.title}' (${sec.tab}) in $relPath",
+          currentOrder >= prevOrder,
+        )
+        prevOrder = currentOrder
+      }
+    }
+  }
+
+  @Test
   fun stripsMarkdownForCleanTtsSpeech() {
     val raw = """
       ## Pattern 1: Single-Leader

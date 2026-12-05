@@ -45,6 +45,51 @@ function countWords(md) {
   return clean.split(/\s+/).filter(Boolean).length;
 }
 
+function classifyHeading(rawHeading, index, total) {
+  const h = rawHeading.toLowerCase();
+  if (/\btier\s*1\b|fast[-\s]?track/.test(h)) return "fast-track";
+  if (/\btier\s*2\b/.test(h)) return "deep-dive";
+  if (/\btier\s*3\b/.test(h)) return "interview";
+  if (
+    /build\s*it\s*from\s*zero|first\s*principles|analogies|quick\s*summary|topics\s*to\s*cover|why\s*do\s*we\s*copy|jargon\s*translated|\bsection\s*[abcd]\b|\bpart\s*[12345]\b|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\s]?off|decision|choose\s*your|topologies|synchronous|consistency|\bcap\b|pacelc|consistent\s*hashing|row[-\s]?oriented|b-tree|how\s*databases/.test(
+      h
+    )
+  ) {
+    return "fast-track";
+  }
+  if (
+    /interview\s*(question|mode|prep|drill|probe|answer)|common\s*interview|rapid\s*fire|quick\s*recall|canonical\s*problems|deliverable|socratic\s*study\s*prompt|\bsection\s*[fg]\b|\bpart\s*8\b/.test(
+      h
+    )
+  ) {
+    return "interview";
+  }
+  if (
+    /deep[-\s]?dive|failure|production\s*ai|resume|\bcode\b|\bmechanics\b|\bsection\s*e\b|\bpart\s*[67]\b/.test(
+      h
+    )
+  ) {
+    return "deep-dive";
+  }
+  if (index < Math.ceil(total / 2)) return "fast-track";
+  return "deep-dive";
+}
+
+function checkMonotonicOrder(content) {
+  const sections = splitH2Sections(content);
+  const order = { "fast-track": 1, "deep-dive": 2, interview: 3 };
+  let prev = 0;
+  const outOfOrder = [];
+  sections.forEach((sec, idx) => {
+    const tab = classifyHeading(sec.title, idx, sections.length);
+    if (order[tab] < prev) {
+      outOfOrder.push(`${sec.title} (${tab})`);
+    }
+    prev = order[tab];
+  });
+  return outOfOrder;
+}
+
 function splitH2Sections(content) {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
   const sections = [];
@@ -121,6 +166,11 @@ function auditFile(filePath, quizzesBySource) {
   if (!/\*\*Running Example Product:\*\*/i.test(intro)) errors.push("Intro missing **Running Example Product:**");
 
   const sections = splitH2Sections(raw);
+  const outOfOrder = checkMonotonicOrder(raw);
+  if (outOfOrder.length > 0) {
+    errors.push(`Out-of-order H2 section(s): ${outOfOrder.join(", ")}`);
+  }
+
   const tier1 = sections.find((s) => /^Tier\s*1\b/i.test(s.title));
   const tier2 = sections.find((s) => /^Tier\s*2\b/i.test(s.title));
   const tier3 = sections.find((s) => /^Tier\s*3\b/i.test(s.title));
@@ -138,7 +188,11 @@ function auditFile(filePath, quizzesBySource) {
       errors.push("Tier 1 missing `### 3-Point Recap`");
     } else {
       const beginnerPart = tier1.body.slice(0, recapMatch.index);
-      beginnerWords = countWords(beginnerPart);
+      const beginnerProse = beginnerPart.replace(
+        /###\s+Jargon\s+Table[\s\S]*?(?=\n###\s+|$)/i,
+        ""
+      );
+      beginnerWords = countWords(beginnerProse);
       if (beginnerWords >= 900) {
         errors.push(`Tier 1 beginner explanation has ${beginnerWords} words (must be < 900)`);
       }
@@ -200,8 +254,17 @@ function auditFile(filePath, quizzesBySource) {
       }
     }
 
-    if (!/###\s+Jargon\s+Table/i.test(tier1.body)) {
+    const jargonIdx = tier1.body.search(/###\s+Jargon\s+Table/i);
+    const blueprintIdx = tier1.body.search(/###\s+Visual\s+Blueprint/i);
+    if (jargonIdx === -1) {
       errors.push("Tier 1 missing `### Jargon Table`");
+    } else if (blueprintIdx !== -1 && jargonIdx > blueprintIdx) {
+      const msg = "Tier 1 `### Jargon Table` should appear before `### Visual Blueprint`";
+      if (rel.startsWith("src/content/sessions/")) {
+        errors.push(msg);
+      } else {
+        warnings.push(msg);
+      }
     }
 
     const rapidMatch = tier1.body.match(/###\s+60-Second\s+Rapid\s+Fire[\s\S]*?(?=\n###\s+|$)/i);
@@ -308,6 +371,29 @@ for (const file of files) {
     failed = true;
     console.log(`  ERROR: ${e}`);
   }
+}
+
+// Check monotonic section order across ALL markdown articles in repo when running default audit
+if (args.length === 0 || args.includes("--check-order")) {
+  let orderErrors = 0;
+  for (const dir of [
+    path.join(root, "src", "content", "fundamentals"),
+    path.join(root, "src", "content", "sessions"),
+  ]) {
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (!name.endsWith(".md")) continue;
+      const full = path.join(dir, name);
+      const raw = fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+      const outOfOrder = checkMonotonicOrder(raw);
+      if (outOfOrder.length > 0) {
+        orderErrors++;
+        failed = true;
+        console.log(`[ORDER FAIL] ${path.relative(root, full)}: ${outOfOrder.join(", ")}`);
+      }
+    }
+  }
+  console.log(`Monotonic tier-order check: ${orderErrors} failure(s) across all articles.`);
 }
 
 process.exit(failed ? 1 : 0);

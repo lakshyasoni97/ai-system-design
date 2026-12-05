@@ -125,7 +125,7 @@ object StudyArticleParser {
   private val explicitTier3Regex = Regex("\\btier\\s*3\\b", RegexOption.IGNORE_CASE)
 
   private val interviewTabRegex = Regex(
-    "interview|rapid\\s*fire|quick\\s*recall|canonical\\s*problems|deliverable|socratic\\s*study\\s*prompt|\\bsection\\s*[fg]\\b|\\bpart\\s*8\\b",
+    "interview\\s*(question|mode|prep|drill|probe|answer)|common\\s*interview|rapid\\s*fire|quick\\s*recall|canonical\\s*problems|deliverable|socratic\\s*study\\s*prompt|\\bsection\\s*[fg]\\b|\\bpart\\s*8\\b",
     RegexOption.IGNORE_CASE,
   )
   private val deepDiveTabRegex = Regex(
@@ -133,7 +133,7 @@ object StudyArticleParser {
     RegexOption.IGNORE_CASE,
   )
   private val fastTrackLegacyRegex = Regex(
-    "build\\s*it\\s*from\\s*zero|quick\\s*summary|topics\\s*to\\s*cover|why\\s*do\\s*we\\s*copy|jargon\\s*translated|\\bsection\\s*[abcd]\\b|\\bpart\\s*[12345]\\b|first\\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\\s]?off|decision|choose\\s*your|topologies|synchronous|consistency|\\bcap\\b|pacelc|consistent\\s*hashing|row[-\\s]?oriented|b-tree|how\\s*databases",
+    "build\\s*it\\s*from\\s*zero|first\\s*principles|analogies|quick\\s*summary|topics\\s*to\\s*cover|why\\s*do\\s*we\\s*copy|jargon\\s*translated|\\bsection\\s*[abcd]\\b|\\bpart\\s*[12345]\\b|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\\s]?off|decision|choose\\s*your|topologies|synchronous|consistency|\\bcap\\b|pacelc|consistent\\s*hashing|row[-\\s]?oriented|b-tree|how\\s*databases",
     RegexOption.IGNORE_CASE,
   )
 
@@ -219,9 +219,9 @@ object StudyArticleParser {
     if (explicitTier2Regex.containsMatchIn(rawHeading)) return StudyTabId.DEEP_DIVE
     if (explicitTier3Regex.containsMatchIn(rawHeading)) return StudyTabId.INTERVIEW
 
+    if (fastTrackLegacyRegex.containsMatchIn(rawHeading)) return StudyTabId.FAST_TRACK
     if (interviewTabRegex.containsMatchIn(rawHeading)) return StudyTabId.INTERVIEW
     if (deepDiveTabRegex.containsMatchIn(rawHeading)) return StudyTabId.DEEP_DIVE
-    if (fastTrackLegacyRegex.containsMatchIn(rawHeading)) return StudyTabId.FAST_TRACK
     if (index < (total + 1) / 2) return StudyTabId.FAST_TRACK
     return StudyTabId.DEEP_DIVE
   }

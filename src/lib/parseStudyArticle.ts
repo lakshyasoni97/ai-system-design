@@ -160,7 +160,15 @@ function classifyHeading(
 
   // Legacy article fallback mapping into the 3 tiers
   if (
-    /interview|rapid\s*fire|quick\s*recall|canonical\s*problems|deliverable|socratic\s*study\s*prompt|\bsection\s*[fg]\b|\bpart\s*8\b/.test(
+    /build\s*it\s*from\s*zero|first\s*principles|analogies|quick\s*summary|topics\s*to\s*cover|why\s*do\s*we\s*copy|jargon\s*translated|\bsection\s*[abcd]\b|\bpart\s*[12345]\b|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\s]?off|decision|choose\s*your|topologies|synchronous|consistency|\bcap\b|pacelc|consistent\s*hashing|row[-\s]?oriented|b-tree|how\s*databases/.test(
+      h
+    )
+  ) {
+    return "fast-track";
+  }
+
+  if (
+    /interview\s*(question|mode|prep|drill|probe|answer)|common\s*interview|rapid\s*fire|quick\s*recall|canonical\s*problems|deliverable|socratic\s*study\s*prompt|\bsection\s*[fg]\b|\bpart\s*8\b/.test(
       h
     )
   ) {
@@ -173,14 +181,6 @@ function classifyHeading(
     )
   ) {
     return "deep-dive";
-  }
-
-  if (
-    /build\s*it\s*from\s*zero|quick\s*summary|topics\s*to\s*cover|why\s*do\s*we\s*copy|jargon\s*translated|\bsection\s*[abcd]\b|\bpart\s*[12345]\b|first\s*principles|analogies|capacity|visual|blueprint|architecture|diagram|comparison|trade[-\s]?off|decision|choose\s*your|topologies|synchronous|consistency|\bcap\b|pacelc|consistent\s*hashing|row[-\s]?oriented|b-tree|how\s*databases/.test(
-      h
-    )
-  ) {
-    return "fast-track";
   }
 
   if (index < Math.ceil(total / 2)) return "fast-track";

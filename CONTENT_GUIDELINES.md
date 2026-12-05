@@ -63,28 +63,28 @@ Every Fundamental (`fund-XX.md`) or Session (`session-XX.md`) follows this exact
 ### Tier 1 · Fast Track (~10 min · Blue)
 Use H2 heading: `## Tier 1 · Fast Track: <Short Topic Name>`
 
-1. **Beginner Explanation (MUST stay under `900` words total):**
+1. **Beginner Explanation (MUST stay under `900` words total, excluding the Jargon Table):**
    * `### The Problem` — Plain-English story showing why the naive approach hurts on your running example product. No technical jargon yet.
    * `### Socratic Ladder: Discovering <Concept>` — `3–5` bold guiding questions (`**🤔 Question 1: ...**`) followed by short plain answers.
    * `### Naming What You Just Invented` — Reveal the official technical terms mapped back to the steps the reader just discovered.
-   * `### Explain It in Layers` — Three bullets:
-     * `- **One Line (Explain to a 12-Year-Old):** ...`
-     * `- **One Paragraph (Explain to a Non-Backend Engineer):** ...`
-     * `- **Engineer Version:** ...`
-2. **`### 3-Point Recap`** — Exactly `3` crisp bullet points summarizing the core takeaway.
-3. **`### Quick Check (2 Questions)`** — Include the interactive fenced block so the portal embeds the 2 Fast-Track questions inline with immediate per-option feedback and trap labels (backed by `src/data/quizzes.json` with `"tier": "fast-track"`):
+2. **`### Jargon Table`** — Placed immediately after `### Naming What You Just Invented` (and **before** `Explain It in Layers`, `3-Point Recap`, `Quick Check`, and `Visual Blueprint`) so every technical term and acronym is defined upfront. This table also powers the reader's inline hover/tap glossary tooltips. Every acronym or technical term used in `Explain It in Layers` (including `Engineer Version`), `3-Point Recap`, `Visual Blueprint`, or `60-Second Rapid Fire` **must** appear in this table or be defined inline on first appearance:
+   ```markdown
+   | Plain-English Idea | Technical Term | 1-Line Definition |
+   | :--- | :--- | :--- |
+   ```
+3. **`### Explain It in Layers`** — Three bullets:
+   * `- **One Line (Explain to a 12-Year-Old):** ...`
+   * `- **One Paragraph (Explain to a Non-Backend Engineer):** ...`
+   * `- **Engineer Version:** ...`
+4. **`### 3-Point Recap`** — Exactly `3` crisp bullet points summarizing the core takeaway.
+5. **`### Quick Check (2 Questions)`** — Include the interactive fenced block so the portal embeds the 2 Fast-Track questions inline with immediate per-option feedback and trap labels (backed by `src/data/quizzes.json` with `"tier": "fast-track"`):
    ````markdown
    ```quiz-check
    count: 2
    ```
    ````
-4. **`### Visual Blueprint`** — Numbered steps (`1 → N`) directly above one clean `mermaid` diagram (`flowchart TD` or `flowchart LR`).
-5. **`### Jargon Table`** — Markdown table mapping plain English to every technical term taught in Tier 1:
-   ```markdown
-   | Plain-English Idea | Technical Term | 1-Line Definition |
-   | :--- | :--- | :--- |
-   ```
-6. **`### 60-Second Rapid Fire`** — Exactly `3` ultra-short Q&As (`- **Q: ...**` / `  - **A:** ...`) to lock in retention before moving on.
+6. **`### Visual Blueprint`** — Numbered steps (`1 → N`) directly above one clean `mermaid` diagram (`flowchart TD` or `flowchart LR`), using only concepts already introduced in Tier 1.
+7. **`### 60-Second Rapid Fire`** — Exactly `3` ultra-short Q&As (`- **Q: ...**` / `  - **A:** ...`) to lock in retention before moving on.
 
 ---
 

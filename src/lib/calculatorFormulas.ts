@@ -310,3 +310,363 @@ export function calculateSession21Roofline(i: Session21Inputs): Session21Outputs
     totalGpus: replicasNeeded * i.tpDegree,
   };
 }
+
+// ---------------------------------------------------------------------------
+// 4. session-22: Multi-Tier Document Parsing & Ingestion Fleet Sizer
+// ---------------------------------------------------------------------------
+
+export interface Session22Inputs {
+  totalDocs: number;
+  avgPages: number;
+  textPct: number;
+  ocrPct: number;
+  layoutPct: number;
+  vlmPct: number;
+  dedupDropPct: number;
+  backfillHours: number;
+  cpuPagesPerSec: number;
+  gpuPagesPerSec: number;
+  vlmCostPer1kPages: number;
+}
+
+export const SESSION22_DEFAULT_INPUTS: Session22Inputs = {
+  totalDocs: 100_000_000,
+  avgPages: 8.0,
+  textPct: 60.0,
+  ocrPct: 25.0,
+  layoutPct: 10.0,
+  vlmPct: 5.0,
+  dedupDropPct: 12.0,
+  backfillHours: 72.0,
+  cpuPagesPerSec: 45.0,
+  gpuPagesPerSec: 6.0,
+  vlmCostPer1kPages: 0.25,
+};
+
+export interface Session22Outputs {
+  effDocs: number;
+  totalPages: number;
+  cpuPages: number;
+  gpuPages: number;
+  vlmPages: number;
+  cpuWorkersNeeded: number;
+  gpuWorkersNeeded: number;
+  bindingLimit: "GPU Layout/VLM Fleet" | "CPU Text/OCR Fleet";
+  vlmBackfillCostUsd: number;
+}
+
+export function calculateSession22Ingestion(
+  i: Session22Inputs
+): Session22Outputs {
+  const effDocs = i.totalDocs * (1.0 - i.dedupDropPct / 100.0);
+  const totalPages = effDocs * i.avgPages;
+  const cpuPages = totalPages * ((i.textPct + i.ocrPct) / 100.0);
+  const gpuPages = totalPages * ((i.layoutPct + i.vlmPct) / 100.0);
+  const vlmPages = totalPages * (i.vlmPct / 100.0);
+  const windowS = Math.max(1.0, i.backfillHours * 3600.0);
+
+  const cpuWorkersNeeded = Math.ceil(
+    (cpuPages / (windowS * Math.max(1.0, i.cpuPagesPerSec))) * 1.3
+  );
+  const gpuWorkersNeeded = Math.ceil(
+    (gpuPages / (windowS * Math.max(0.5, i.gpuPagesPerSec))) * 1.3
+  );
+  const bindingLimit =
+    gpuWorkersNeeded >= cpuWorkersNeeded
+      ? "GPU Layout/VLM Fleet"
+      : "CPU Text/OCR Fleet";
+  const vlmBackfillCostUsd = (vlmPages / 1000.0) * i.vlmCostPer1kPages;
+
+  return {
+    effDocs,
+    totalPages,
+    cpuPages,
+    gpuPages,
+    vlmPages,
+    cpuWorkersNeeded,
+    gpuWorkersNeeded,
+    bindingLimit,
+    vlmBackfillCostUsd,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 5. session-23: Chunking RAM vs. Retrieval Context Budget Sizer
+// ---------------------------------------------------------------------------
+
+export interface Session23Inputs {
+  numDocs: number;
+  avgDocTokens: number;
+  chunkTokens: number;
+  overlapPct: number;
+  topK: number;
+  parentMult: number;
+  vectorDims: number;
+  bytesPerDim: number;
+  ramBudgetGb: number;
+  contextBudgetTokens: number;
+}
+
+export const SESSION23_DEFAULT_INPUTS: Session23Inputs = {
+  numDocs: 10_000_000,
+  avgDocTokens: 3200,
+  chunkTokens: 512,
+  overlapPct: 15.0,
+  topK: 10,
+  parentMult: 2.0,
+  vectorDims: 1536,
+  bytesPerDim: 1,
+  ramBudgetGb: 300.0,
+  contextBudgetTokens: 8000,
+};
+
+export interface Session23Outputs {
+  stride: number;
+  chunksPerDoc: number;
+  totalChunks: number;
+  indexRamGb: number;
+  retrievedTokens: number;
+  ramUtilPct: number;
+  ctxUtilPct: number;
+  bindingLimit: "Context Token Budget" | "Index RAM Budget";
+  overBudget: boolean;
+}
+
+export function calculateSession23Chunking(
+  i: Session23Inputs
+): Session23Outputs {
+  const stride = Math.max(
+    64,
+    Math.floor(i.chunkTokens * (1.0 - i.overlapPct / 100.0))
+  );
+  const chunksPerDoc = Math.ceil(i.avgDocTokens / stride);
+  const totalChunks = i.numDocs * chunksPerDoc;
+  const indexRamGb =
+    (totalChunks * i.vectorDims * i.bytesPerDim * 1.5) / 1e9;
+  const retrievedTokens = Math.floor(i.topK * i.chunkTokens * i.parentMult);
+  const ramUtilPct = (indexRamGb / Math.max(1.0, i.ramBudgetGb)) * 100.0;
+  const ctxUtilPct =
+    (retrievedTokens / Math.max(1, i.contextBudgetTokens)) * 100.0;
+  const bindingLimit =
+    ctxUtilPct >= ramUtilPct ? "Context Token Budget" : "Index RAM Budget";
+  const overBudget =
+    indexRamGb > i.ramBudgetGb || retrievedTokens > i.contextBudgetTokens;
+
+  return {
+    stride,
+    chunksPerDoc,
+    totalChunks,
+    indexRamGb,
+    retrievedTokens,
+    ramUtilPct,
+    ctxUtilPct,
+    bindingLimit,
+    overBudget,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 6. session-24: Embedding Matryoshka & Shadow-Index Migration Sizer
+// ---------------------------------------------------------------------------
+
+export interface Session24Inputs {
+  totalChunks: number;
+  oldDims: number;
+  oldBytes: number;
+  newDims: number;
+  newBytes: number;
+  ramBudgetGb: number;
+  chunksPerSecPerGpu: number;
+  numGpus: number;
+  slaHours: number;
+}
+
+export const SESSION24_DEFAULT_INPUTS: Session24Inputs = {
+  totalChunks: 100_000_000,
+  oldDims: 1536,
+  oldBytes: 4,
+  newDims: 512,
+  newBytes: 1,
+  ramBudgetGb: 850.0,
+  chunksPerSecPerGpu: 1200.0,
+  numGpus: 24,
+  slaHours: 72.0,
+};
+
+export interface Session24Outputs {
+  oldRamGb: number;
+  newRamGb: number;
+  shadowPeakRamGb: number;
+  ramUtilPct: number;
+  backfillHours: number;
+  slaUtilPct: number;
+  bindingLimit: "Shadow Migration Peak RAM" | "Backfill GPU Time SLA";
+  steadySavingsPct: number;
+  overLimit: boolean;
+}
+
+export function calculateSession24Embeddings(
+  i: Session24Inputs
+): Session24Outputs {
+  const oldRamGb = (i.totalChunks * i.oldDims * i.oldBytes * 1.5) / 1e9;
+  const newRamGb = (i.totalChunks * i.newDims * i.newBytes * 1.5) / 1e9;
+  const shadowPeakRamGb = oldRamGb + newRamGb;
+  const ramUtilPct = (shadowPeakRamGb / Math.max(1.0, i.ramBudgetGb)) * 100.0;
+  const backfillHours =
+    i.totalChunks /
+    (Math.max(1.0, i.chunksPerSecPerGpu) * Math.max(1, i.numGpus) * 3600.0);
+  const slaUtilPct = (backfillHours / Math.max(1.0, i.slaHours)) * 100.0;
+  const bindingLimit =
+    ramUtilPct >= slaUtilPct
+      ? "Shadow Migration Peak RAM"
+      : "Backfill GPU Time SLA";
+  const steadySavingsPct =
+    oldRamGb > 0 ? ((oldRamGb - newRamGb) / oldRamGb) * 100.0 : 0;
+  const overLimit =
+    shadowPeakRamGb > i.ramBudgetGb || backfillHours > i.slaHours;
+
+  return {
+    oldRamGb,
+    newRamGb,
+    shadowPeakRamGb,
+    ramUtilPct,
+    backfillHours,
+    slaUtilPct,
+    bindingLimit,
+    steadySavingsPct,
+    overLimit,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 7. session-05: 100M-Vector HNSW Shard RAM vs. QPS & Filter Sizer
+// ---------------------------------------------------------------------------
+
+export interface Session05Inputs {
+  totalVectors: number;
+  dims: number;
+  bytesPerDim: number;
+  hnswM: number;
+  shardRamGb: number;
+  peakQps: number;
+  shardQpsCap: number;
+  filterSelectivityPct: number;
+  topK: number;
+}
+
+export const SESSION05_DEFAULT_INPUTS: Session05Inputs = {
+  totalVectors: 100_000_000,
+  dims: 1536,
+  bytesPerDim: 1.0,
+  hnswM: 16,
+  shardRamGb: 64.0,
+  peakQps: 150.0,
+  shardQpsCap: 250.0,
+  filterSelectivityPct: 10.0,
+  topK: 20,
+};
+
+export interface Session05Outputs {
+  vectorGb: number;
+  graphGb: number;
+  totalIndexGb: number;
+  shardsRam: number;
+  shardsQps: number;
+  shardsNeeded: number;
+  bindingLimit: "Shard RAM Capacity" | "Shard QPS Throughput";
+  postFilterSurvivors: number;
+}
+
+export function calculateSession05VectorIndex(
+  i: Session05Inputs
+): Session05Outputs {
+  const vectorGb = (i.totalVectors * i.dims * i.bytesPerDim) / 1e9;
+  const graphGb = (i.totalVectors * i.hnswM * 8 * 1.3) / 1e9;
+  const totalIndexGb = vectorGb + graphGb;
+  const shardsRam = Math.ceil(totalIndexGb / Math.max(1.0, i.shardRamGb));
+  const shardsQps = Math.ceil(
+    (i.peakQps / Math.max(1.0, i.shardQpsCap)) * 1.3
+  );
+  const shardsNeeded = Math.max(shardsRam, shardsQps);
+  const bindingLimit =
+    shardsRam >= shardsQps ? "Shard RAM Capacity" : "Shard QPS Throughput";
+  const postFilterSurvivors =
+    Math.round(i.topK * (i.filterSelectivityPct / 100.0) * 10) / 10;
+
+  return {
+    vectorGb,
+    graphGb,
+    totalIndexGb,
+    shardsRam,
+    shardsQps,
+    shardsNeeded,
+    bindingLimit,
+    postFilterSurvivors,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 8. session-06: Hybrid Retrieval & Two-Stage Reranking Latency/GPU Sizer
+// ---------------------------------------------------------------------------
+
+export interface Session06Inputs {
+  peakQps: number;
+  bm25P99Ms: number;
+  denseP99Ms: number;
+  rrfMs: number;
+  rerankK: number;
+  batchSize: number;
+  msPerBatch: number;
+  latencyBudgetMs: number;
+  gpuBatchesPerSec: number;
+}
+
+export const SESSION06_DEFAULT_INPUTS: Session06Inputs = {
+  peakQps: 80.0,
+  bm25P99Ms: 35.0,
+  denseP99Ms: 45.0,
+  rrfMs: 5.0,
+  rerankK: 100,
+  batchSize: 32,
+  msPerBatch: 38.0,
+  latencyBudgetMs: 350.0,
+  gpuBatchesPerSec: 26.0,
+};
+
+export interface Session06Outputs {
+  stage1Ms: number;
+  batchesPerQuery: number;
+  stage2Ms: number;
+  totalRetrievalMs: number;
+  latencyUtilPct: number;
+  rerankGpusNeeded: number;
+  budgetStatus: "Over P99 Budget" | "Within P99 Budget";
+  overBudget: boolean;
+}
+
+export function calculateSession06HybridRerank(
+  i: Session06Inputs
+): Session06Outputs {
+  const stage1Ms = Math.max(i.bm25P99Ms, i.denseP99Ms) + i.rrfMs;
+  const batchesPerQuery = Math.ceil(i.rerankK / Math.max(1, i.batchSize));
+  const stage2Ms = batchesPerQuery * i.msPerBatch;
+  const totalRetrievalMs = stage1Ms + stage2Ms;
+  const latencyUtilPct =
+    (totalRetrievalMs / Math.max(1.0, i.latencyBudgetMs)) * 100.0;
+  const rerankGpusNeeded = Math.ceil(
+    ((i.peakQps * batchesPerQuery) / Math.max(1.0, i.gpuBatchesPerSec)) * 1.3
+  );
+  const overBudget = totalRetrievalMs > i.latencyBudgetMs;
+  const budgetStatus = overBudget ? "Over P99 Budget" : "Within P99 Budget";
+
+  return {
+    stage1Ms,
+    batchesPerQuery,
+    stage2Ms,
+    totalRetrievalMs,
+    latencyUtilPct,
+    rerankGpusNeeded,
+    budgetStatus,
+    overBudget,
+  };
+}

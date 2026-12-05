@@ -23,7 +23,7 @@ Why does reading `3,000` words feel faster than writing `300` words—and why do
 ### Socratic Ladder: Discovering Prefill, Decode & Memory Limits
 
 **🤔 Question 1: Why doesn't the AI read whole English or Hindi words directly?**
-Human languages, typos, numbers, and JSON have millions of variations—no dictionary can store them all. Instead, a pre-step splits text into common reusable character chunks: common English words stay one chunk, while Hindi characters or symbols get split into `2–3` smaller chunks. Every chunk counts as one unit of work and billing.
+Human languages, typos, numbers, and JSON have millions of variations—no dictionary can store them all. Instead, a pre-step splits text into common reusable character chunks: common English words stay one chunk, while Hindi characters or symbols get split into `2–3` smaller chunks. Every chunk ("token") counts as one unit of work and billing.
 → Non-English scripts split into **more chunks per sentence**, multiplying both token cost and generation steps.
 
 **🤔 Question 2: When a user sends a 3,000-chunk loan document, why can the chip process it quickly?**
@@ -44,23 +44,46 @@ To avoid re-reading every user's whole prompt on every output word, the GPU cach
 
 ### Naming What You Just Invented
 
-1. Reusable text chunks are **Tokens** (`BPE` tokenization), and extra splits in non-English text or JSON are **Tokenizer Fertility**.
-2. Parallel prompt reading is **Prefill** (**compute-bound**, governs **TTFT — Time to First Token**).
-3. Sequential token generation is **Decode** (**memory-bandwidth-bound**, governs **TPOT — Time Per Output Token**).
-4. Each active user's stored attention notes are the **KV Cache**, competing with **Model Weights** for **GPU HBM**.
-5. Requests/sec meeting *both* `TTFT` and `TPOT` speed targets simultaneously is **Goodput** (mapped on the hardware **Roofline**).
+1. Reusable text chunks are **Tokens** (`BPE` — Byte-Pair Encoding), and extra splits in non-English text or JSON are **Tokenizer Fertility**.
+2. Parallel prompt reading is **Prefill** (**compute-bound**, governs **`TTFT` — Time to First Token**).
+3. Sequential token writing is **Decode** (**memory-bandwidth-bound**, governs **`TPOT` — Time Per Output Token** / **`ITL` — Inter-Token Latency**).
+4. Sharing one weight trip across active users is **Continuous Batching**; each user's saved key/value notes form the **KV Cache**, competing with **Model Weights** for **GPU `HBM`** (High-Bandwidth Memory).
+5. Requests/sec meeting *both* `TTFT` and `TPOT` speed targets (`SLOs`) simultaneously is **Goodput**, mapped on a hardware **Roofline** (speed-vs.-bandwidth) chart.
+
+### Jargon Table
+
+| Plain-English Idea | Technical Term | 1-Line Definition |
+| :--- | :--- | :--- |
+| Reusable word-piece chunk | **Token (`BPE`)** | Byte-Pair Encoding subword ID fed to the model (`~0.75` English words; more splits in non-Latin text). |
+| Non-English chunk multiplier | **Tokenizer Fertility** | Extra tokens generated per word in Hindi, Tamil, or verbose JSON vs. plain English. |
+| Parallel prompt reading | **Prefill (`Prefill Phase`)** | Compute-bound matrix multiplication over all input tokens that sets `TTFT`. |
+| Sequential token writing | **Decode (`Autoregressive`)** | Memory-bandwidth-bound step-by-step output generation (each token predicts from prior ones), setting `TPOT` / `ITL`. |
+| Wait until word #1 appears | **`TTFT` (Time to First Token)** | Queue wait plus prefill latency before the user sees the first streamed output token. |
+| Speed words stream out | **`TPOT` / `ITL`** | Time Per Output Token / Inter-Token Latency: milliseconds between generated tokens (`<= 40ms` feels instant). |
+| Requests meeting ALL speed goals | **Goodput** | Effective throughput counting only streams meeting both `TTFT` and `TPOT` latency targets (`SLOs`) at once. |
+| Ultra-fast GPU chip memory | **`HBM` / `HBM3`** | High-Bandwidth Memory stacked on the GPU chip (`80 GB` at `3.35 TB/s` on H100) holding weights and `KV` cache. |
+| Attention notes saved per user | **KV Cache (`KV`)** | Cached Key/Value attention tensors stored as paged blocks in GPU `HBM` so decode skips re-reading the prompt. |
+| Shared attention heads | **`GQA` (Grouped-Query Attention)** | Multiple query heads share fewer Key/Value heads (`8` KV heads on `70B`), shrinking `KV` cache RAM `4–8×`. |
+| Dense parallel matrix math | **`GEMM`** | General Matrix-Matrix Multiplication: parallel compute-heavy math used during **Prefill** that saturates GPU matrix-math units (`Tensor Cores`). |
+| Skinny single-step matrix math | **`GEMV`** | General Matrix-Vector Multiplication: low-intensity math per step during low-batch **Decode**, limited by `HBM` wires. |
+| Compute vs. memory speed chart | **Roofline (`Ridge Point`)** | Hardware chart comparing math ops per byte (`FLOPs/byte`) against the chip's crossover `Ridge Point` (`~295` FP16 / `~591` FP8 on H100). |
+| Swap finished users every step | **Continuous Batching** | Iteration-level scheduling that inserts new requests and drops finished ones on every decode step to share weight reads. |
+| Slice huge prompts mid-flight | **Chunked Prefill** | Splits giant prompts into bounded chunks interleaved with decode steps so long uploads never freeze live chats. |
+| Reuse static prompt headers | **Prefix Caching (`Prefix Cache`)** | Reuses precomputed `KV` blocks in `HBM` for repeated instructions or bank policies across requests. |
+| Compact 8-bit number format | **`FP8` / `FP16`** | 8-bit (`FP8`) vs. standard 16-bit (`FP16`) floating-point format; `FP8` halves weight and `KV` bytes, roughly doubling decode speed. |
+| Live one-way token stream | **`SSE` (Server-Sent Events)** | Lightweight HTTP stream pushing each generated token from server to browser as soon as it is decoded. |
 
 ### Explain It in Layers
 
 - **One Line (Explain to a 12-Year-Old):** An AI reads your whole question in one fast glance, then writes its reply one syllable at a time while carrying a giant encyclopedia back and forth for every single syllable.
 - **One Paragraph (Explain to a Non-Backend Engineer):** Language models chop text into word-pieces called tokens (`~0.75` English words each, though scripts like Hindi need `~2×` more). When a prompt arrives, the GPU crunches every input token in parallel (**prefill**), determining how fast the first word appears. It then generates one token per step (**decode**), streaming gigabytes of model weights from memory on every word. Batching multiple users amortizes that memory trip until saved conversation notes (**KV cache**) fill the GPU's memory.
-- **Engineer Version:** Autoregressive Transformer serving spans two Roofline regimes: **Prefill** runs dense `GEMM` over `[seq_len, d_model]`, bounded by Tensor Core `TFLOP/s` (driving `TTFT`), whereas **Decode** runs skinny `GEMV` at arithmetic intensity `≈ batch_size` FLOPs/byte (below an H100's `~295 FLOPs/byte` ridge point), bounded by **HBM3 bandwidth** (driving `TPOT`). Fleet sizing takes `max(kv_memory_replicas, decode_bandwidth_replicas) × 1.3`, preserving **goodput** via chunked prefill and FP8 quantization.
+- **Engineer Version:** Autoregressive Transformer serving spans two **Roofline** regimes: **Prefill** runs dense matrix-matrix math (`GEMM`) over `[seq_len, d_model]` (`tokens × width`), bounded by GPU matrix-math (`Tensor Core`) speed (`TFLOP/s`, trillion ops/sec, driving `TTFT`), whereas **Decode** runs skinny matrix-vector math (`GEMV`) at arithmetic intensity (ops/byte) `≈ batch_size` FLOPs/byte (below an H100's `~295 FLOPs/byte` FP16 ridge point), bounded by **`HBM3` bandwidth** (driving `TPOT` / `ITL`). Fleet sizing takes `max(kv_memory_replicas, decode_bandwidth_replicas) × 1.3`, preserving **goodput** via continuous batching, chunked prefill, and `FP8` quantization.
 
 ### 3-Point Recap
 
-- **Two hardware bottlenecks, two different fixes:** Speed up **Prefill (`TTFT`)** with shorter prompts, prefix caching, and chunked prefill; speed up **Decode (`TPOT`)** with `FP8` quantization, continuous batching, and `GQA`.
-- **Decode hauls weights + KV every step:** At small batches, `99%` of GPU math capacity sits idle waiting on `HBM` wires—and long prompts eventually make KV reads heavier than weights.
-- **Tokens aren't words across scripts:** Multilingual text and pretty-printed JSON expand `2–3×` in token count, multiplying TPM quota burn, KV memory, and decode duration.
+- **Two hardware bottlenecks, two different fixes:** Speed up **Prefill (`TTFT`)** with shorter prompts, **prefix caching** (reusing shared prompt headers), and **chunked prefill**; speed up **Decode (`TPOT` / `ITL`)** with `FP8` (8-bit) quantization, **continuous batching**, and `GQA` (shared attention heads).
+- **Decode hauls weights + `KV` every step:** At small batches, `99%` of GPU math capacity sits idle waiting on `HBM` wires—and long prompts eventually make `KV` reads heavier than weights.
+- **Tokens aren't words across scripts:** Multilingual text and pretty-printed JSON expand `2–3×` in token count, multiplying `TPM` (tokens-per-minute) quota burn, `KV` memory, and decode duration.
 
 ### Quick Check (2 Questions)
 
@@ -70,14 +93,14 @@ count: 2
 
 ### Visual Blueprint
 
-Trace a single turn in the global bank copilot from UTF-8 prompt to SSE token stream:
+Trace a single turn in the global bank copilot from plain text (`UTF-8`) prompt to live `SSE` (Server-Sent Events) token stream:
 
-1. **Step 1 (Tokenize):** Convert UTF-8 text into `N_in` token IDs (Hindi multiplies `N_in` ~`2.2×`).
-2. **Step 2 (Prefix Cache Check):** Reuse matching `K, V` blocks in `HBM` for static bank policies.
-3. **Step 3 (Chunked Prefill — Compute-Bound):** Process uncached input tokens in bounded chunks on Tensor Cores and emit **Token #1** (`TTFT`).
-4. **Step 4 (Batched Decode Loop — Bandwidth-Bound):** Stream `70 GB` weights + active `KV` blocks from `HBM` once per step across `B` streams (`TPOT`).
-5. **Step 5 (Sample & Append):** Pick next token via `temperature`/`top_p`, append 1 `KV` entry to `HBM`, and stream over SSE.
-6. **Step 6 (Release KV):** On `<eos>`, return `KV` pages to the free block pool.
+1. **Step 1 (Tokenize):** Convert `UTF-8` text into `N_in` input token IDs via `BPE` (Hindi multiplies `N_in` ~`2.2×`).
+2. **Step 2 (Prefix Cache Check):** Reuse matching `K, V` (Key/Value) blocks in `HBM` for static bank policies.
+3. **Step 3 (Chunked Prefill — Compute-Bound):** Process uncached input tokens in bounded chunks on GPU `Tensor Cores` so giant prompts don't stall live chats, emitting **Token #1** (`TTFT`).
+4. **Step 4 (Continuous-Batched Decode Loop — Bandwidth-Bound):** Stream `70 GB` weights + active `KV` blocks from `HBM` once per step across `B` concurrent streams (`TPOT` / `ITL`).
+5. **Step 5 (Sample & Append):** Pick the next token via sampling controls (`temperature`/`top_p`), append 1 `KV` entry to `HBM`, and stream over `SSE`.
+6. **Step 6 (Release KV):** On the end-of-sequence stop token (`<eos>`), return `KV` pages to the free block pool.
 
 ```mermaid
 flowchart LR
@@ -94,27 +117,14 @@ flowchart LR
     SMP -->|EOS| FREE["6. Free KV Blocks"]
 ```
 
-### Jargon Table
-
-| Plain-English Idea | Technical Term | 1-Line Definition |
-| :--- | :--- | :--- |
-| Reusable word-piece chunk | **Token (`BPE`)** | Subword ID fed to the model (`~0.75` English words, higher split count in non-Latin text). |
-| Non-English chunk multiplier | **Tokenizer Fertility** | Extra tokens generated per word in Hindi, Tamil, or verbose JSON vs. plain English. |
-| Parallel prompt reading | **Prefill Phase** | Compute-bound matrix multiplication over all input tokens that sets `TTFT`. |
-| One-token-at-a-time writing | **Autoregressive Decode** | Memory-bandwidth-bound step-by-step generation that sets `TPOT` / `ITL`. |
-| Wait until word #1 appears | **`TTFT` (Time to First Token)** | Queue wait + prefill latency before the user sees the first streamed token. |
-| Speed words stream out | **`TPOT` / `ITL`** | Milliseconds spent generating each output token (`<= 40ms` feels instant to humans). |
-| Requests meeting ALL speed goals | **Goodput** | Throughput counting only streams satisfying both `TTFT` and `TPOT` SLOs at once. |
-| Attention notes saved per user | **KV Cache (`GQA`)** | Cached key/value tensors in GPU `HBM` avoiding prompt recomputation during decode. |
-
 ### 60-Second Rapid Fire
 
 - **Q: Which GPU limit bounds Prefill vs. Decode?**
-  - **A:** Prefill is **compute-bound** (`Tensor Core TFLOP/s`, governs `TTFT`); Decode is **HBM memory-bandwidth-bound** (`GB/s`, governs `TPOT`).
-- **Q: What is the per-token `KV` cache anchor for `8B` vs. `70B` `FP16` models using `GQA` (`8` KV heads)?**
-  - **A:** `~128 KB/token` for `8B` and `~320 KB/token` for `70B` in `FP16` (halved in `FP8`).
+  - **A:** Prefill is **compute-bound** (`Tensor Core TFLOP/s`, governs `TTFT`); Decode is **`HBM` memory-bandwidth-bound** (`GB/s`, governs `TPOT` / `ITL`).
+- **Q: What is the per-token `KV` cache anchor for `8B` vs. `70B` `FP16` models using `GQA` (`8` shared KV heads)?**
+  - **A:** `~128 KB/token` for `8B` and `~320 KB/token` for `70B` in 16-bit (`FP16`), halved in 8-bit (`FP8`).
 - **Q: Why does cranking batch size to max hurt Goodput even though raw tokens/sec rises?**
-  - **A:** Huge batches stretch per-step decode time past `40–50ms/token`, violating `TPOT` SLOs for every live user at once.
+  - **A:** Huge batches stretch per-step decode time past `40–50ms/token`, violating `TPOT` / `ITL` latency targets (`SLOs`) for every live user at once.
 
 ---
 

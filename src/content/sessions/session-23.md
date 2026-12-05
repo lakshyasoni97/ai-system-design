@@ -1,378 +1,295 @@
-# Session 23: Chunking Strategies — Fixed, Recursive, Semantic & Structure-Aware
+# Chunking Strategies: Fixed, Recursive, Semantic & Structure-Aware
 
-> **Prerequisites & Plain-English Summary**
->
 > - **Prerequisites:**
->   - **Tokens & Context Cost (`session-21`):** Every chunk you send to an LLM burns input tokens and prefill time, while "Lost in the Middle" degrades reasoning when too much noisy text surrounds the real answer.
->   - **Document Parsing (`session-22`):** Clean Markdown, HTML tables, AST trees, and slide descriptions give you structural boundaries (`## Heading`, `<table>`, `def func()`) that raw character streams lack.
->   - **Vector Similarity Basics:** Turning a passage into one fixed-size vector averages all ideas inside that passage—stuffing `10` unrelated topics into one vector blurs every single one of them.
-> - **Plain-English Core:** Chunking is the art of slicing long documents into bite-sized pieces so each piece is focused enough to match a specific search question, yet complete enough that the AI doesn't read a half-cut sentence or a table row missing its column headers.
+>   - **Tokens & Context Cost (`session-21`):** Every word-piece (`token`) sent to the AI costs money and read time, while noisy filler crowds out real facts in the answer window.
+>   - **Document Parsing (`session-22`):** Parsers turn raw PDFs, code files, and slide decks into clean headings, tables, syntax trees, and slide descriptions.
+>   - **Vector Similarity & Keyword Search (`BM25`):** Embeddings map overall meaning to coordinates, while keyword search matches exact names, codes, and numbers.
+> - **Plain-English Core:** Chunking slices long documents into focused, self-contained pieces so search finds exact facts quickly without cutting sentences, code blocks, or table headers in half.
+> - **Running Example Product:** An **Enterprise Contract, Code & Slide RAG Platform** (`10M` documents averaging `3,200` tokens each, `50` peak QPS, `8,000`-token retrieval context budget, baseline `512`-token chunks with `15%` overlap, `top_k = 10` retrieved chunks, `2.0×` parent-child expansion, `1,536-d` `INT8` vectors with `300 GB` index RAM budget).
 
 ---
 
-## 1. Build It From Zero (Basics + Socratic Walkthrough)
+## Tier 1 · Fast Track: Chunking Strategies
 
-### What Are We Actually Building, and Why Is It Hard?
-Suppose your parsing pipeline from Session 22 just handed you clean Markdown for `50,000` legal contracts, Python repositories, and quarterly financial filings. A user asks: *"What is Acme Corp's liability cap under the 2025 Master Services Agreement?"*
+### The Problem
 
-Inside the 45-page Acme PDF, Page 19 says:
-> *"4.2 Limitation of Liability. Except for gross negligence, **its aggregate cap shall not exceed $2,000,000** in any 12-month period."*
+You launch an **Enterprise Contract, Code & Slide RAG Platform** holding `10M` contracts, code repositories, and slide decks averaging `3,200` tokens each. A lawyer asks: *"What is Acme Corp's liability cap in the 2025 agreement?"*
 
-Look closely at that sentence: it never mentions **"Acme Corp"** or **"2025 Master Services Agreement"**! And if your code naively chops text every `500` characters, it might slice right between *"aggregate cap shall"* and *"not exceed $2,000,000"*—ruining retrieval *and* flipping the legal meaning if only one half is retrieved!
+If search pulls `10` whole documents, that sends `32,000` tokens into an `8,000`-token AI window—failing `4×` over budget—while one `$2,000,000` sentence gets drowned out by 40 pages of boilerplate.
 
-### The Socratic Ladder: Discovering Production Chunking
+So you slice every file blindly every `512` tokens. Immediately, cuts land mid-sentence, separate Python `if` checks from their `return` lines, detach table rows from column headers on row 1, and isolate `"Its cap is $2,000,000"` with zero clue which company `"Its"` names.
 
-**🤔 Question 1: What happens if we don't chunk at all—just turn each entire 45-page PDF (`30,000 tokens`) into one vector, or stuff whole PDFs into the LLM?**
-Two things break immediately. First, most embedding models either cap out at `512–8,192` tokens or compress all 45 pages into **one single average vector**—a single sentence about a `$2M` liability cap gets drowned out by 44 pages of boilerplate definitions! Second, stuffing ten 45-page PDFs (`300,000 tokens`) into every user query costs `~$0.40+` *per question* and pushes `TTFT` past `10 seconds`.
-→ We must slice documents into smaller units.
+### Socratic Ladder: Discovering Smart Chunking
 
-**🤔 Question 2: Okay, slice every `500` tokens! Wait—what breaks when a cut lands mid-sentence, mid-Python-function, or between row #15 of a table and row #1 (the column headers)?**
-Row #15 (`"| Q3 | 14.2 | 8.9 | -1.4 |"`) without Row #1 (`"| Quarter | India Rev ($M) | US Rev ($M) | Net Margin (%) |"`) is meaningless numbers! And slicing a Python function in half separates the `if` condition from its `return` statement.
-→ Instead of cutting blindly by character count, split along **natural structural boundaries first** (`## Section` → `\n\n` paragraph → `\n` line → sentence, or `class`/`def` AST nodes for code), keep `10–15%` overlap on prose, and **repeat column headers on every split slice of an oversized table**.
+**🤔 Question 1: Why can't we embed whole 3,200-token documents and send 10 full files to the AI?**
+One vector averages dozens of unrelated paragraphs together, hiding specific facts—and `10` whole files (`32,000` tokens) blow past our `8,000`-token prompt budget.
+→ Slice documents into **smaller units** so each piece focuses on one topic and fits the budget.
 
-**🤔 Question 3: Now we face a tug-of-war: tiny chunks (`128 tokens`) give razor-sharp search matches, while big chunks (`1,024 tokens`) give the LLM enough surrounding context to answer accurately. How can we get BOTH at once?**
-Why force the unit you *search against* to be identical to the unit you *hand to the LLM*? Index tiny `128–200 token` child chunks in the vector DB so similarity matching stays laser-sharp, and store a pointer `parent_id` on each child. When child #4 matches, fetch its `800–1,200 token` parent section from a fast key-value/document store and feed the *parent* to the LLM!
-→ Decouple **index granularity** from **generation context**!
+**🤔 Question 2: When cutting every 512 tokens breaks code, tables, slides, and sentences, how should we slice instead?**
+Respect each format's natural seams: split prose on headings and paragraphs with a small repeating edge, cut code along complete functions, keep one slide intact per piece, clone column headers onto split table slices, and break unformatted transcripts where topics shift.
+→ Cut along **document structure** per content type and repeat small **edges** across prose cuts.
 
-**🤔 Question 4: Wait—even a clean `150-token` child chunk (`"Its aggregate cap shall not exceed $2,000,000."`) STILL lacks the words `"Acme Corp"` and `"2025 MSA"`! How will search ever distinguish Acme's `$2M` cap from Globex's `$5M` cap?**
-Before computing the embedding (and BM25 tokens!) for any chunk, prepend a compact breadcrumb header summarizing *where* this chunk lives in the document:
-`"[Document: Acme Corp 2025 MSA | Section 4 > 4.2 Limitation of Liability] Its aggregate cap shall not exceed $2,000,000."`
-→ Enrich every chunk with **document + section hierarchy context** (or use an LLM/long-context encoder to inject situate-in-document context) *before* indexing.
+**🤔 Question 3: Tiny `256`-token slices match search queries sharply, while `1,000`-token sections give the AI full context. How do we get both?**
+Index tiny focused slices for search, store their pointer to the bigger surrounding section (or neighboring sentences), and hand that fuller section to the AI on a match.
+→ Search **small units**, then expand to **larger context** for reading.
 
-**🤔 Question 5: Six months later, an experiment proves `256-token` parent-child chunks beat your current `600-token` chunks by `+9% Recall@10`. How do you re-chunk 100 million chunks in production without taking search offline?**
-You cannot mutate chunk boundaries in place because `1` old chunk becomes `2.4` new chunks with totally different IDs. You stand up a **parallel shadow index (`chunks_v2`)**, backfill from your saved parsed Markdown in object storage while dual-writing live edits to both `v1` and `v2`, validate on offline + shadow traffic, and atomically flip an index alias in `<1ms`.
+**🤔 Question 4: Even a clean slice reading `"Its cap is $2,000,000"` misses `"Acme Corp"`. How does search know who `"Its"` is?**
+Stamp a short breadcrumb like `[Doc: Acme 2025 Contract | Sec: 4.2 Liability]` (or a short AI summary) onto every slice before indexing—or read the whole document first before pooling slice vectors—and tag each slice with source, section path, access rules, and timestamp.
+→ Attach **document context and access tags** to every slice *before* indexing.
+
+**🤔 Question 5: Months later, an experiment proves `256`-token slices beat `512`-token slices. How do you re-slice `10M` files with zero downtime?**
+You cannot mutate live slices in place because `1` old slice becomes `2` new slices with different IDs. Build a parallel second index from cached parsed files while copying live edits to both, verify quality, and flip the live search pointer atomically.
+→ Upgrade via a **parallel shadow index and instant pointer swap**.
 
 ### Naming What You Just Invented
-1. Respecting `\n\n -> \n -> sentence` hierarchy is **Recursive Character/Token Chunking**; parsing Markdown DOM, HTML, or Tree-sitter code trees is **Structure-Aware / AST Chunking**; splitting where consecutive sentence embeddings diverge is **Semantic Chunking**.
-2. Embedding small `128–200` token units while returning their `800–1,200` token enclosing section (or `±3` neighboring sentences) is **Parent-Child (Small-to-Big)** and **Sentence-Window Retrieval**.
-3. Prepending `[Doc | Section Path]` breadcrumbs or brief LLM-generated situational context before embedding + BM25 is **Contextual Chunk Headers / Contextual Retrieval** (and pooling token embeddings *after* running a long-context bi-encoder over the full doc is **Late Chunking**).
-4. Swapping `index_v1 -> index_v2` via alias pointer is a **Blue-Green Re-Chunking Migration**.
+
+1. Cutting every `N` tokens is **Fixed-Size Chunking** (with **Chunk Overlap**); trying heading → paragraph → sentence seams in order is **Recursive Splitting**; cutting unformatted audio/chat streams by topic drops is **Semantic Chunking**; and splitting by Markdown headings, cloned table headers, intact slides, or code syntax trees (**`AST`**) is **Structure-Aware Chunking**.
+2. Searching small child slices and returning their bigger parent section is **Parent-Child Retrieval** (`Small-to-Big`), while expanding `±N` neighbor sentences is **Sentence-Window Retrieval**.
+3. Prepending `[Doc | Section]` breadcrumbs or brief LLM situating lines before dense + **`BM25`** indexing is **Contextual Chunk Headers / Contextual Retrieval**; pooling vectors after encoding the full doc is **Late Chunking**; and tagging `source`, `section_path`, **`ACL`**, and `timestamp` enables secure filtering.
+4. Building `v2` alongside `v1` and swapping aliases is a **Blue-Green Re-Chunking Migration**.
+
+### Jargon Table
+
+| Plain-English Idea | Technical Term | 1-Line Definition |
+| :--- | :--- | :--- |
+| Cut blindly every N tokens | **Fixed-Size Chunking** | Splits text strictly at a fixed token count regardless of sentence or structure bounds. |
+| Repeated edge across cuts | **Chunk Overlap** | Copies trailing tokens (`e.g., 15%`) into the next chunk so ideas across boundaries stay intact. |
+| Try big seams then smaller | **Recursive Splitting** | Splits along headings, paragraphs, sentences, then words until pieces fit the target token size. |
+| Cut where topic meaning shifts | **Semantic Chunking** | Splits unformatted transcripts or logs when embedding similarity drops between adjacent sentences. |
+| Cut using format rules | **Structure-Aware Chunking** | Dispatches by content type—cloning table headers, keeping slides whole, or parsing code trees. |
+| Code grammar blueprint | **Abstract Syntax Tree (`AST`)** | Parsed tree of classes, functions, and imports (`Tree-sitter`) so code never splits mid-loop. |
+| Search small, read big | **Parent-Child Retrieval** | Indexes small child chunks in vector search (`HNSW`) and fetches larger parent sections for the AI. |
+| Expand neighboring lines | **Sentence-Window Retrieval** | Indexes single sentences for pinpoint matching and returns `±N` surrounding sentences on hit. |
+| Folder label on each card | **Contextual Chunk Header** | Deterministic `[Doc Title \| Section Path]` prefix added before dense and keyword indexing. |
+| AI-written card summary | **Contextual Retrieval** | Prompts an LLM (with cached full doc) at ingest to prepend a short situating sentence per chunk. |
+| Read whole page then slice | **Late Chunking** | Runs a long-context encoder over the entire document before mean-pooling each chunk span. |
+| Exact keyword matcher | **`BM25`** | Lexical ranking score matching exact company names, error codes, and numbers alongside vectors. |
+| Fast neighbor vector graph | **`HNSW`** | In-memory vector graph index trading RAM for millisecond similarity search. |
+| Compact 8-bit numbers | **`INT8` Quantization** | Shrinks each vector coordinate from 4 bytes to 1 byte so 4× more chunks fit in RAM. |
+| Who can see this chunk | **Access Control List (`ACL`)** | Group/role permissions stored in chunk metadata to block unauthorized search results before ranking. |
+| Swap `v1` to `v2` cleanly | **Blue-Green Re-Chunking** | Backfills a parallel `v2` index with dual-writes, checks evals, then flips the read alias atomically. |
 
 ### Explain It in Layers
-- **One Line (Explain to a 12-Year-Old):** Cut a textbook along real paragraphs instead of slicing words in half with scissors, label every flashcard with its book title and chapter name, and hand the student the whole page once the right flashcard matches.
-- **One Paragraph (Explain to a Non-Backend Engineer):** If chunks are too large, vector search gets blurry and LLM prompts get expensive; if chunks are too small, pronouns like "it" and table numbers lose their meaning. Production RAG solves this with three habits: split along natural document structure (headings, code functions, slides, and header-preserved tables), attach a short breadcrumb header (document title + section path + metadata) before indexing so orphaned sentences become self-contained, and optionally index small child chunks for sharp search while retrieving their larger parent section for the LLM.
-- **Engineer Version:** Chunking optimizes the Pareto frontier across **Stage-1 `Recall@K`**, **Stage-2 `Context Precision`**, and **prompt token budget**. Production pipelines dispatch by MIME/content type (AST/symbol boundaries for code, atomic slide units for decks, header-replicated row batches for tables, recursive structure-aware splitting for prose), enrich chunks pre-embedding via **deterministic hierarchical headers or Contextual Retrieval** (cutting top-20 retrieval failure rates by `~35–49%` when paired with BM25), decouple retrieval unit from synthesis unit via **Parent-Child (`Small-to-Big`) mapping**, and treat `chunking_config_version` as an immutable schema migrated via **blue-green alias cutovers**.
 
----
+- **One Line (Explain to a 12-Year-Old):** Cut books at chapter and paragraph breaks instead of slicing sentences in half, write the book and chapter name on every index card, and hand the helper the whole page once the right card matches.
+- **One Paragraph (Explain to a Non-Backend Engineer):** Whole files blur search vectors and overflow our `8,000`-token AI window, while blind cuts shatter tables, code functions, and pronouns. Instead, we match splitting to content type—headings for prose, complete functions for code, intact pages for slides, repeated headers for tall tables, and topic breaks for transcripts—prepend document breadcrumbs and access tags before indexing, optionally pair tiny search chunks with bigger parent sections, and upgrade chunk sizes safely via parallel shadow indexes.
+- **Engineer Version:** Production chunking optimizes the Pareto frontier between **`HNSW` index RAM** (`INT8`) and **`8,000`-token context precision**: dispatching prose to **Recursive Splitting**, code to **`AST`** nodes, decks to atomic slides, tables to header-replicated slices, and transcripts to **Semantic Chunking**; enriching units via **Contextual Chunk Headers**, **Contextual Retrieval**, or **Late Chunking** with **`ACL`** metadata before hybrid **`HNSW` + `BM25`** indexing; expanding hits via **Parent-Child Retrieval** or **Sentence-Window Retrieval**; and migrating via **Blue-Green Re-Chunking**.
 
-## 2. First Principles, Analogies, Interview Framing & Capacity Math
+### 3-Point Recap
 
-> **Why Interviewers Care & The 10-Second Mental Model**
->
-> - **Why Interviewers Care:** When an interviewer asks *"What chunk size and strategy do you pick?"*, saying *"512 tokens with 50 overlap because LangChain defaults to it"* is an instant mid-level signal. A senior engineer answers **by content modality**, explains **how orphaned context/tables break**, and describes **the exact offline experiment (`Recall@K` + `Faithfulness` vs. `token cost`)** used to prove the number.
-> - **The 10-Second Mental Model:** **"Never split blindly across structural boundaries. Match strategy to content type (AST for code, 1-slide-per-chunk for decks, header-repeated rows for tables). Embed small + contextualized for recall; feed larger parent sections for synthesis; prove chunk size on a golden eval grid."**
+- **Match strategy to content structure:** Use **Recursive Splitting** for prose, **`AST`** blocks for code, `1-slide` atomic units for decks, header-cloned batches for tables, and **Semantic Chunking** only for unheaded transcripts or chat logs.
+- **Search small, enrich context, read whole:** Prepend **Contextual Chunk Headers** (or **Contextual Retrieval** / **Late Chunking**) plus `source`, `section_path`, **`ACL`**, and `timestamp`, then expand via **Parent-Child Retrieval** within your token budget.
+- **Experiment fairly and migrate without downtime:** Benchmark chunk sizes under a fixed retrieved-token budget using character-span recall, and roll out changes via **Blue-Green Re-Chunking**.
 
-### 1. The 4 Core Splitting Mechanics — "Editing Film Reels"
-- **Fixed-Size Token Splitting ("The Guillotine Timer"):** Slices strictly every `N` tokens (`e.g., 512`) with `O` overlap (`e.g., 50`). Zero compute overhead, predictable batch tensor shapes, but slices mid-clause, mid-JSON, and mid-table. Only acceptable for unstructured uniform logs or raw transcripts lacking punctuation.
-- **Recursive Separators ("Paragraph → Line → Sentence → Word"):** Attempts `["\n## ", "\n### ", "\n\n", "\n", ". ", " "]` recursively until chunks fit `<= target_tokens`. Fast (`<0.2ms/page` CPU), preserves prose paragraphs `90%+` of the time, and serves as the rock-solid baseline for general prose.
-- **Semantic Chunking ("Topic-Shift Detector"):** Embeds individual sentences (`s_1..s_n`), computes cosine similarity between sliding windows `(s_i, s_{i+1})`, and cuts wherever similarity drops below a percentile threshold (e.g., `P10` valley = topic changed!). Sounds clever in blogs, **rarely wins cost/benefit in production at 100M docs** because it requires `10×` sentence-embedding calls at ingest and still loses to clean Markdown/HTML heading structure on formatted enterprise docs. Use primarily on unpunctuated/unheaded 2-hour meeting transcripts or chat streams.
-- **Structure-Aware / AST Chunking ("Blueprint-Aware Cutter"):**
-  - **Markdown / Legal Contracts:** Split on `H1/H2/H3` / numbered clauses (`Section 4.2`), keeping definition references intact.
-  - **Source Code (`Tree-sitter` AST):** Parse syntax tree into complete `class`, `function`/`method`, and module import header blocks—never slicing inside a loop body—and prepend file path + enclosing class signature!
-  - **Tables:** Keep tables `< 800 tokens` as a single chunk; if a table has `150` rows (`4,000` tokens), split every `25` rows **and prepend the Markdown `| Header |` + `|---|` separator rows + table caption onto every single sub-chunk**!
-  - **Slide Decks & Support Tickets:** **1 slide = 1 natural parent chunk** (enriched with deck title, client industry, date); short tickets (`<600 tokens`) stay whole, while long multi-day threads split by chronological resolution episodes.
+### Quick Check (2 Questions)
 
-### 2. Decoupling Search Unit from LLM Context — "Map Pin vs. Neighborhood View"
-- **Parent-Child (`Small-to-Big`):**
-  - Store `Parent` chunks (`800–1,500 tokens`, e.g., whole `## Section` or full function/file excerpt) in cheap KV/Doc storage (`Postgres`, `Redis`, `MongoDB`, `DynamoDB` — **zero vector RAM cost!**).
-  - Split each `Parent` into `4–6` `Child` chunks (`150–256 tokens`) and index **only the children** in HNSW.
-  - At query time: retrieve top-`K` children, deduplicate by `parent_id` (if 3 children hit the same parent section, merge into 1 parent fetch!), and pass top-`5` parents to the LLM.
-- **Sentence-Window Retrieval:** Index individual sentences + `±3` neighbor sentence IDs; expand window on hit. Great for pinpoint factual QA, slightly higher vector count (`3–5×` vectors!).
+```quiz-check
+count: 2
+```
 
-### 3. Fixing Orphaned Pronouns: Contextual Headers vs. Contextual Retrieval vs. Late Chunking
-- **The Analogy:** Imagine tearing a single sticky note (`"Expires after 30 days."`) off a folder and tossing it into a bin of 50 million sticky notes. Which policy expires? Look at the three ways to keep the folder label attached:
-  1. **Deterministic Breadcrumb Header (`$0` LLM cost — Do This First!):** Prepend `[Title: Employee Expense Policy | Path: Travel > International Per Diem | Effective: 2026-01]` directly to the chunk string before both dense embedding and BM25 indexing. Fixes `~70%` of entity/section orphan bugs for **zero extra API cost**!
-  2. **Anthropic-Style Contextual Retrieval (LLM Situational Prefix):** Prompt a cheap fast model (`Gemini Flash` / `Haiku`) with the full document (**prefix-cached across all chunks of that doc!**) + the target chunk: *"Write 40–60 tokens situating this chunk within the overall document."* Prepend that summary before dense + BM25 indexing. Costs **`~$1.00 per 1M document tokens` one-time at ingest** when using prompt caching, and cuts difficult implicit-reference retrieval misses dramatically.
-  3. **Late Chunking (`Jina-Embeddings-v3` / Long-Context Bi-Encoder):** Run an `8,192-token` bi-encoder transformer over the *entire* document first so every token's hidden state attends to `"Acme Corp"` on Page 1, **then** mean-pool token vectors inside each `[start_tok:end_tok]` chunk span! Zero LLM generation cost, preserves anaphoric (`"it"`, `"the company"`) semantics inside the vector, though it does *not* add explicit lexical keywords for BM25 unless paired with deterministic breadcrumb headers.
+### Visual Blueprint
 
-### 4. How to Run the Chunk-Size Experiment (The Interview Differentiator!)
-Never guess `chunk_size`—describe this exact `30-minute` offline sweep on a `200-question` Golden Evaluation Set:
-1. Build a grid: `chunk_size ∈ {128, 256, 512, 1024}` × `strategy ∈ {recursive, recursive+headers, parent_child_200_to_1000}` under a **fixed prompt token budget** (e.g., max `4,000` retrieved tokens fed to the LLM: `16 × 256` vs `8 × 512` vs `4 × 1024`—comparing equal `top_k = 5` across `128` vs `1024` is an unfair confounding bug!).
-2. Measure **Span/Character-Level Context Recall** (did the retrieved text cover the ground-truth answer span? Note: chunk IDs change across runs, so evaluate on **character-span overlap / IoU** or **RAG Triad Context Recall + Faithfulness**, *never* hardcoded `chunk_id`s!).
-3. Plot the curve against **Vector RAM (`N_chunks`)** and **End-to-End Answer Accuracy**; pick the knee of the curve.
+Follow `1 → 6` as one document on the **Enterprise Contract, Code & Slide RAG Platform** (`10M` docs) flows from content-type chunking to query-time expansion and zero-downtime `v2` rollout:
 
-### Timestamped Story ("Alice & Bob"): The Decapitated Financial Table
-- `03:10:00 PM` — **Alice** builds a Sales RAG assistant over `10-K` filings using `RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)`.
-- `03:10:02 PM` — A `42-row` regional segment revenue table on Page 64 splits into `4` chunks: `Chunk_A` gets the table title, `(in $ millions)`, and column headers (`| Segment | FY23 | FY24 | FY25 |`); `Chunk_D` gets rows `32–42`, containing `| APAC Cloud | 112.4 | 168.9 | 241.0 |`.
-- `03:15:00 PM` — **Bob** (VP of Sales) asks before a client call: *"What was APAC Cloud's FY25 revenue, and is it in thousands or millions?"*
-- `03:15:01 PM` — Retrieval pulls `Chunk_D` (because it contains `"APAC Cloud"`), leaving `Chunk_A` behind. Seeing three bare numbers `112.4 | 168.9 | 241.0` with no column headers or units, the LLM guesses `168.9` is FY25 and hallucinates `"$168.9 thousand"`—off by `$240.8 million`!
-- **The Structure-Aware Fix:** Detecting `<table>` / pipe-table blocks in the Markdown AST, carrying the caption + unit line + header row (`| Segment | FY23 | FY24 | FY25 |`) onto *every* row-batch chunk, and attaching `[Doc: FY25 10-K | Sec: Item 7 Segment Results]` makes `Chunk_D` 100% self-contained.
-
-### Functional & Non-Functional Requirements + Back-of-the-Envelope Capacity Math
-Watch how chunking directly multiplies **Vector Index RAM** (`Session 05` bridge!):
-- **Corpus:** `20M` documents × `10` pages × `600 tokens/page = 120B` total corpus tokens.
-- **Option A — Naive Small Chunks (`128` tokens, `20%` overlap → net step `~102` tokens):**
-  - Total vectors `N = 120B ÷ 102 ≈ 1.18 Billion` vectors!
-  - At `768-d` `INT8` (`1 byte × 1.5` HNSW overhead ≈ `1.15 KB/vec`): **`~1,357 GB` (`1.36 TB`) of HNSW RAM**!
-- **Option B — Structure-Aware `512`-Token Chunks (`10%` overlap → net step `~460` tokens + `40`-token Breadcrumb Header):**
-  - Total vectors `N = 120B ÷ 460 ≈ 261 Million` vectors (**`4.5×` smaller HNSW RAM = `~300 GB`!**).
-- **Option C — Parent-Child (`256`-token children in HNSW → `1,024`-token parents in SSD Postgres/RocksDB):**
-  - Children `N ≈ 500M` vectors (`~575 GB` INT8 HNSW RAM, or `~144 GB` with Binary/PQ quantization); `125M` Parents × `4 KB` compressed text = `500 GB` on cheap `$50/mo` NVMe SSD!
-- **Contextual Retrieval Ingest Cost (if enabled on high-value subset of `2M` legal/financial docs = `12B` tokens):**
-  - With **Provider Prefix Caching** (`90%/75%` cache read discount on the repeated document prefix across its `~25` chunks) + `50` output tokens/chunk on a Flash-tier model (`~$0.15/1M` in, `$0.04/1M` cached, `$0.60/1M` out): total one-time enrichment cost is **`~$2,800`** for `2M` mission-critical documents.
-
----
-
-## 3. Visual Architecture Blueprint
-
-Follow `1 → 7` below to see how a multi-modal enterprise document flows through content-aware chunking, contextual enrichment, Parent-Child storage, and zero-downtime alias migration:
-
-1. **Step 1 (Format & AST Dispatcher):** Inspects parsed document block types (`Prose Section`, `Markdown/HTML Table`, `Source Code`, `Slide Deck`) instead of flattening to one string.
-2. **Step 2 (Modality-Specific Slicing):** Prose uses heading-aware recursive splitting; Code uses `Tree-sitter` AST nodes; Tables split every `K` rows **while cloning caption + column headers**; Slides stay `1 slide = 1 parent`.
-3. **Step 3 (Parent-Child Split):** Writes `800–1,200` token `Parent` blocks (`parent_id`) to SSD Doc Store; slices prose parents into `200–256` token `Child` search units.
-4. **Step 4 (Contextual Header Injection):** Prepends `[Doc Title | Path: H1 > H2 | Date | Entities]` (plus optional prefix-cached LLM situational snippet for legal/financial docs) to every child chunk.
-5. **Step 5 (Rich Metadata Attachment):** Attaches `doc_id`, `parent_id`, `section_path`, `acl_groups`, `effective_date`, and `chunker_version = v2` for filtering and citations.
-6. **Step 6 (Dual Index Build & Alias Cutover):** Writes children to `vector_index_v2` + `bm25_index_v2`; once offline span-recall eval passes, atomically flips read alias `prod_chunks -> v2`.
-7. **Step 7 (Query-Time Small-to-Big Expansion):** Hybrid search hits sharp `Child` chunks → deduplicates `parent_id`s → fetches complete `Parent` sections from SSD Doc Store for grounded synthesis.
+1. **Step 1 (Dispatch by Format):** Route prose, source code, tables, and slides/transcripts to structure-aware splitters.
+2. **Step 2 (Parent-Child Split):** Store full parent sections on fast disk (`SSD`) and slice focused child search units with `15%` prose overlap.
+3. **Step 3 (Contextualize & Tag):** Prepend `[Doc | Section Path]` headers and attach `source`, `section_path`, `ACL`, and `timestamp`.
+4. **Step 4 (Hybrid Index Build):** Write child vectors to `HNSW` (`INT8`) and lexical tokens to `BM25` inside shadow index `v2`.
+5. **Step 5 (Eval & Alias Swap):** Verify fixed-budget character-span recall, then flip `prod_chunks -> v2` atomically.
+6. **Step 6 (Search & Expand):** Filter by `ACL`, match sharp child chunks, deduplicate `parent_id`, and fetch unique parents within `8,000` tokens.
 
 ```mermaid
 flowchart TD
-    DOC["1. Parsed Structured Document\nMarkdown AST / Code / Slides"] --> DISP{"2. Content-Type\nDispatcher"}
-    DISP -->|Prose & Clauses| REC["Heading-Aware Recursive Split\nParent 1000 tok -> Child 220 tok"]
-    DISP -->|Tables| TBL["Header-Preserving Row Batch\nClones Caption + Header Row per Slice"]
-    DISP -->|Source Code| AST["Tree-sitter AST Split\nClass / Function + Imports Header"]
-    DISP -->|Slide Decks| SLD["1 Slide = 1 Atomic Unit\nDeck Metadata + Visual Summary"]
-    REC & TBL & AST & SLD --> PSTORE[("3. SSD Parent Doc Store\nPostgres / RocksDB keyed by parent_id")]
-    REC & TBL & AST & SLD --> CTX["4. Contextual Header Enrichment\nPrepend Title + Section Path + Metadata"]
-    CTX --> META["5. Attach Payload Metadata\nparent_id, acl_groups, timestamp, v2"]
-    META --> IDX["6. Shadow Index v2\nDense HNSW + Sparse BM25"]
-    IDX -->|Span-Recall Eval Gate Passes| ALIAS["Atomic Alias Flip\nprod_chunks -> v2"]
-    ALIAS --> QRY["7. Query: Match Child -> Dedup parent_id\n-> Fetch Full Parent from SSD"]
-    PSTORE --> QRY
+    DOC["1. Parsed Document\nContracts, Code, Slides, Tables"] --> DISP{"Content-Type\nDispatcher"}
+    DISP -->|Prose Clauses| REC["Recursive Split\nHeadings to Paragraphs"]
+    DISP -->|Source Code| AST["AST Split\nClass and Function Nodes"]
+    DISP -->|Tables| TBL["Row Batches\nClone Caption and Header Row"]
+    DISP -->|Slides or Audio| SLD["1 Slide Unit or\nSemantic Transcript Cuts"]
+    REC --> SPLIT["2. Parent on Fast Disk\nSmall Child for Search"]
+    AST --> SPLIT
+    TBL --> SPLIT
+    SLD --> SPLIT
+    SPLIT --> CTX["3. Add Context Header\nPlus Source, Path, ACL, Time"]
+    CTX --> IDX["4. Build Index v2\nHNSW Vectors + BM25"]
+    IDX -->|Span Eval Passes - Swap| ALIAS["5. Atomic Alias Flip\nprod_chunks to v2"]
+    ALIAS --> QRY["6. Query: ACL Filter\nMatch Child, Dedup parent_id\nFetch Unique Parents"]
 ```
 
+### 60-Second Rapid Fire
+
+- **Q: Why does a recursive splitter still break a 100-row financial table?**
+  - **A:** Rows `40–100` land in later chunks without row 1's column headers and units, so you must detect tables and clone the caption and header row onto every slice.
+- **Q: How do Contextual Chunk Headers, Contextual Retrieval, and Late Chunking differ?**
+  - **A:** Headers prepend static `[Doc | Path]` text for `$0`; Contextual Retrieval uses a cached LLM summary for `$1–$2/1M` tokens (helping both vectors and `BM25`); Late Chunking encodes the full doc before pooling chunk vectors (no literal `BM25` keywords added).
+- **Q: Why must offline chunk-size experiments hold total retrieved tokens constant instead of `top_k`?**
+  - **A:** At fixed `top_k = 10`, `512`-token chunks hand the AI `2×` more text than `256`-token chunks, confusing raw text volume with better chunk quality.
+
 ---
 
-## 4. Side-by-Side Comparison & Trade-Off Table
+## Tier 2 · Deep Dive: Chunking Mechanics & Trade-Offs (Optional)
 
-| Strategy | Ingest Cost & Vector Count | Recall vs. Context Quality | When to Pick / Winner | Watch Out For (The Trap) |
+### The Numbers Behind Each Step
+
+All calculations below model the **Enterprise Contract, Code & Slide RAG Platform**: `10M` (`10,000,000`) documents averaging `3,200` tokens (`32B` corpus tokens), `50` peak queries/sec (`QPS`), an `8,000`-token retrieval context budget, baseline `512`-token chunks with `15%` overlap, `top_k = 10` retrieved hits, `2.0×` parent-child expansion, and `1,536-d` `INT8` (`1 byte/dim`) vectors in an `HNSW` (in-memory graph) index with a `300 GB` RAM budget.
+
+1. **Index RAM vs. Context Token Budget — "The Filing Cabinet vs. Desk Tray":**
+   - *Analogy:* Your `300 GB` vector RAM is a filing cabinet holding index cards, while your `8,000`-token prompt budget is your desk tray—only so many pages fit on the desk per question.
+   - **Where the analogy breaks:** Halving chunk size from `512` to `256` tokens does not keep total card count constant—it nearly doubles the vector count (`N`) inside `HNSW` RAM even though the underlying `32B` document tokens never changed.
+   - **Baseline (`512` tokens, `15%` overlap, `top_k = 10`, `2.0×` parent expansion):**
+     - `stride = max(64, int(512 × (1 - 0.15))) = 435` net new tokens per chunk.
+     - `chunks_per_doc = ceil(3,200 ÷ 435) = 8` chunks/doc → `total_chunks = 10M × 8 = 80M` vectors.
+     - `index_ram_gb = (80,000,000 × 1,536 × 1 byte × 1.5 HNSW overhead) ÷ 10^9 = 184.32 GB` (`61.4%` of `300 GB`).
+     - `retrieved_tokens = 10 × 512 × 2.0 = 10,240` tokens (`128.0%` of `8,000`!).
+     - **Binding Limit:** **`Context Token Budget`** (`128.0%` vs `61.4%`). At `50` peak QPS, passing `10,240` retrieved tokens pushes prompt intake to `512,000` tokens/sec—`28%` above budget (`400,000` tokens/sec max).
+   - **Small-Child Shift (`256` tokens, `15%` overlap, `top_k = 10`, `2.0×` parent expansion):**
+     - `stride = int(256 × 0.85) = 217` tokens → `ceil(3,200 ÷ 217) = 15` chunks/doc → `150M` vectors.
+     - `index_ram_gb = 345.6 GB` (`115.2%` of `300 GB`!), while `retrieved_tokens = 5,120` tokens (`64.0%` of `8,000`).
+     - **Binding Limit flips to `Index RAM Budget`** (`115.2%` vs `64.0%`). Dropping overlap to `10%` (`stride = 230`, `14` chunks/doc → `322.6 GB`) still tightens RAM unless you deduplicate to `8` parents or use `Binary`/Product Quantization (`PQ`).
+
+2. **Parent-Child vs. Sentence-Window Retrieval — "Map Pin vs. Street Block":**
+   - *Analogy:* A GPS pin marks one exact doorway (`child chunk` or `sentence`), and tapping it expands the surrounding street block (`parent section` or `±N` neighbor sentences).
+   - **Where the analogy breaks:** Two pins on the same block share one street view, whereas naive RAG code maps `10` child hits to `10` separate parent fetches—stuffing duplicate copies of the exact same `1,024`-token section into the prompt unless you deduplicate by `parent_id`.
+   - **Parent-Child (`Small-to-Big`):** Keep `512–1,024` token structural parents on cheap NVMe SSD (`Postgres`/`RocksDB`, `0 GB` HNSW RAM). Index `200–256` token children in `HNSW`, over-fetch `top_k = 30`, **deduplicate by `parent_id` keeping `max(child_score)`**, and feed top `7–8` unique parents (`<= 8,000` tokens).
+   - **Sentence-Window Retrieval:** Index individual `~25–35` token sentences and store `±3` neighbor sentence IDs in metadata. Great for single-fact lookup, but `10M × ~110` sentences = `1.1B` vectors (`2.5 TB` `INT8` RAM—`8.5×` over our `300 GB` ceiling).
+
+3. **Contextual Headers vs. Contextual Retrieval vs. Late Chunking — "Stamped Folders":**
+   - *Analogy:* Loose notes saying `"renews automatically"` mean nothing unless the folder name is stamped across the top before filing.
+   - **Where the analogy breaks:** **Late Chunking** stamps nothing into text—it passes an entire `<= 8,192`-token document through a long-context bi-encoder first so token embeddings absorb `"Acme Corp"` via self-attention before mean-pooling each `[start:end]` span. That fixes vector pronouns (`"it"`) without LLM calls, yet adds **zero literal keywords for `BM25`**, so always pair it with a deterministic header.
+   - **Deterministic Contextual Chunk Header (`$0`):** Prepend `[Doc: Acme 2025 MSA | Path: 4.2 Liability | Type: Contract]` (`~20` tokens, subtracted from chunk body budget) before dense + `BM25` indexing.
+   - **Contextual Retrieval (Anthropic pattern):** Prompt a fast model (`Gemini Flash`/`Haiku`) using **provider prompt caching** on the full `3,200`-token document once across all `8–15` chunks (`~50` output tokens/chunk) for `~$1–$2` per `1M` doc tokens. Reserve it for high-value legal/financial docs where implicit pronouns cross pages.
+
+4. **Special Content Dispatch, Metadata Hygiene, Experiment Protocol & Zero-Downtime Migrations:**
+   - **Modality Dispatch Rules:**
+     - **Tables:** Keep tables `< 700` tokens whole; split larger tables every `20–30` rows while cloning caption, unit note (`$ Millions`), and Markdown `| Header |` + `|---|` rows onto every slice.
+     - **Code (`Tree-sitter` AST):** Split along `class` / `def` / method nodes; prepend `file_path`, module `import` block, and enclosing `class` signature. Fall back to statement-block splitting on `500+`-line God-functions.
+     - **Slides:** `1 slide = 1 atomic unit` (Vision LLM structured summary + chart values + `[Deck | Client | Slide N/M]` header).
+     - **Transcripts:** Group speaker-diarized turns (`[00:14:10 AE]: ...`) into `~250`-token windows with `1–2` turn overlap; **Semantic Chunking** (`cosine` drop across sentence windows) only earns its `5–10×` ingest embed cost on unheaded audio streams.
+     - **Chat Logs / Support Tickets:** Keep short tickets (`< 500` tokens) intact; chunk long multi-day threads into chronological `(symptom + resolution)` windows so early troubleshooting chatter doesn't outrank the fix.
+   - **Metadata Attached to Chunks:** Embed human terms (`source_title`, `section_path`) into the header string; store exact pre-filters (`source`, `section_path`, `acl_groups`, `effective_ts`, `chunker_version`) in indexed payload fields; push heavy UI blobs (`slide_png_url`, `bboxes_json`) into the SSD Parent Doc Store so HNSW RAM stays tight.
+   - **How to Run the Chunk-Size Experiment:** Evaluate `{128, 256, 512, 1024}` × `{recursive, structure+headers, parent_child}` on a `200`-query golden dataset **holding retrieved prompt tokens constant** (e.g., `8,000` budget → `31 × 256` vs `15 × 512` vs `7 × 1024`—never constant `top_k`!). Label ground truth by **character-span (`doc_id, start_char..end_char`)**, never brittle `chunk_id`s that vanish when sizes change, and plot **Span Recall, Context Precision, Faithfulness, and `index_ram_gb`**.
+   - **Zero-Downtime Re-Chunking Migration:** Treat `chunker_version` as immutable. Spin up `chunks_v2`, backfill from **cached parsed Markdown in object storage** (avoiding re-running OCR/VLM parsing on `10M` docs), enable **dual-writes** on the live ingestion queue, validate offline span-recall + `5%` shadow query parity, flip read alias `prod_chunks -> chunks_v2` in `<1ms`, keep `v1` warm `48h` for rollback, and key semantic/RAG caches with `index_version`.
+
+### Live Calculator
+
+```calculator
+id: session-23-chunking
+```
+
+### Trade-Off Table
+
+| Strategy | Vector RAM & Ingest Cost | Recall vs. Context Quality | When to Pick / Winner | Watch Out For (The Trap) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Fixed Token (`512` + `50` overlap)** | Lowest (`1×` vectors, `0` parser cost) | Mediocre; breaks tables, code & mid-sentence logic | Raw unstructured logs or quick day-1 smoke tests only. | Splits `"shall NOT"` / `"exceed $2M"` and decapitates table headers. |
-| **Structure-Aware Recursive + Breadcrumb Headers** | Low (`1×` vectors, `$0` LLM cost, `<1ms` CPU) | Strong lexical + dense recall; clean boundaries | **Default production winner for 80% of Markdown, wikis & docs.** | Depends on upstream parser preserving `H1/H2/table` tags cleanly (`Session 22`). |
-| **Parent-Child (`200` Child → `1,000` Parent)** | `~3–4×` vector count; cheap SSD for parents | **Sharpest vector similarity + full paragraph synthesis** | **Winner for long technical manuals, legal contracts & policy RAG.** | Must deduplicate multiple children hitting the same `parent_id` or you waste 3× prompt budget repeating the same parent! |
-| **Tree-sitter AST + Symbol Header** | `1×` per symbol/window, fast CPU parse | Preserves syntactic completeness & scope | **Mandatory winner for code assistants & repo search.** | Giant `600-line` God-functions exceed `max_tokens`—add a recursive statement-block fallback inside oversized AST nodes. |
-| **Contextual Retrieval (Prefix-Cached LLM Summary)** | `+$1–$3 / 1M` corpus tokens at ingest | Highest recall on implicit/pronoun-heavy clauses (`"the Company"`) | **Winner for high-stakes legal, M&A, medical & regulatory corpora.** | Overkill for ephemeral daily logs or `100M` low-value scraped pages where deterministic headers get `80%` of the gain for `$0`. |
-| **Semantic Chunking (Sentence Embedding Valleys)** | High (`5–10×` embedding calls at ingest) | Smooth topic cuts on raw transcripts | **Unstructured 2-hour call/video transcripts with zero headings.** | Unpredictable chunk sizes (`30` to `3,000` tokens unless clamped) and rarely beats heading-aware recursive on structured docs. |
+| **Fixed-Size (`512` + `15%` overlap)** | Lowest (`80M` vecs = `184.3 GB`, zero parse logic) | Weak; cuts mid-clause, mid-code, and drops table headers | **Raw uniform server logs** lacking punctuation or structure. | Splits `"shall NOT exceed $2M"` and loses table column meanings. |
+| **Recursive + Contextual Headers** | Low (`~184 GB`, `$0` LLM cost, `<0.2ms`/page CPU) | Strong dense + `BM25` recall on clean paragraphs | **Default winner for prose, wikis & contracts** with clear headings. | Still fails on tall multi-page tables and minified code without modality dispatch. |
+| **Structure-Aware (`AST` / Cloned Tables / Slides)** | Low–moderate (`~1×` per semantic block) | Preserves function scope, slide unity & column alignment | **Mandatory winner for mixed code, tables & slide decks.** | Giant `600-line` functions or `200-row` tables still overflow model limits without sub-splitting. |
+| **Parent-Child (`256 -> 512–1024`)** | Higher vector RAM (`150M` vecs = `345.6 GB` at `256`); cheap SSD parents | **Sharpest child search + complete parent synthesis** | **Winner for long contracts & tech docs** when RAM allows (or with `PQ`/sharding). | Duplicate child hits inflate prompt tokens unless deduplicated by `parent_id` (`max(score)`). |
+| **Sentence-Window (`±3` sents)** | Highest vector RAM (`~1.1B` vecs = `2.5 TB` `INT8`) | Pinpoint fact match + narrow context window | **Small, ultra-dense FAQ/reference corpora** (`<1M` docs). | Vector count explodes `8–10×`, busting `300 GB` RAM budgets quickly. |
+| **Contextual Retrieval / Late Chunking** | `+$1–$2 / 1M` doc tok (LLM) or `1` long-context pass (Late) | Highest recall on cross-page pronouns (`"it"`, `"the Seller"`) | **High-stakes legal/M&A contracts** (`Contextual Retrieval` + `BM25`). | Late Chunking skips literal text headers—pair with breadcrumb headers for `BM25`. |
+| **Semantic Chunking (Embed Valleys)** | Expensive (`5–10×` embed calls at ingest) | Smooth cuts on unheaded monologue streams | **Unstructured 2-hour ASR call transcripts & chat logs.** | Erratic chunk sizes (`40` to `3,000` tokens) unless min/max clamped; loses to Markdown headings on formatted docs. |
 
----
+### Production Failure Stories
 
-## 5. Deep-Dive Mechanics & Production Failure Analysis
+#### Failure 1: Decapitated Financial Tables & Silent Tokenizer Truncation
+On the **Enterprise Contract, Code & Slide RAG Platform** (`50` peak QPS), a `120`-row SaaS pricing table in a `3,200`-token MSA gets sliced by a character-based recursive splitter (`2,000` chars). Rows `45–120` lose column headers (`| Tier | FY24 | FY25 |`), and because dense pipe-tables tokenize at `~2.2` chars/token, the `2,000`-char slice hits `~900` tokens—causing our `512`-token bi-encoder (`truncation=True`) to silently discard tokens `513..900` at ingest! Queries on rows `70–120` return zero hits, while queries on row `45` pull bare numbers and hallucinate FY24 prices as FY25.
 
-### Under-the-Hood Tricks (What Separates Junior from Senior Answers)
+- **Detection:** Alert when `truncated_chunks_total > 0` measured against the **exact embedding tokenizer** (`p99_chunk_tokens > max_seq_length - header_tokens`), and monitor table-slice citation accuracy in nightly golden evals.
+- **Fixes:**
+  1. Count chunk sizes strictly in the target embedder's tokenizer (`truncation=False` in staging), reserving `60–80` tokens for the prepended `[Doc | Section Path]` header.
+  2. Route all Markdown/HTML tables through a structure-aware table chunker that batches every `20–30` rows and clones caption, units, and `| Header |` + `|---|` rows onto every slice.
 
-1. **Always Count Tokens with the Target Embedding Model's Exact Tokenizer—Never `len(text)`!**
-   - A `2,000-character` chunk is `~500` tokens in English prose, **but `~950` tokens in minified JSON/SQL or `~1,100` tokens in Hindi**. If your embedding model (`e.g., 512-token` BERT/BGE bi-encoder) silently truncates everything past `512` tokens (`truncation=True` default in Hugging Face!), the bottom half of every code/table/multilingual chunk is **silently thrown away and never embedded**!
-2. **Why `chunk_id` Must Be Evaluated by Character Span (`start_char..end_char`), Not Chunk ID:**
-   - Juniors label their Golden Dataset as `"Query X -> expected chunk_492"`. The moment you test `chunk_size = 256` instead of `512`, `chunk_492` no longer exists and your entire eval dataset breaks! Store ground truth as **`(doc_id, exact_quote_substring)`** or **`(doc_id, start_char_offset, end_char_offset)`** so any chunking configuration is scored automatically by character-span recall (`|retrieved_spans ∩ gold_span| / |gold_span|`).
-3. **Adjacent Chunk Stitching ("Window Merging" at Query Time):**
-   - If `doc_9:chunk_14` and `doc_9:chunk_16` both land in your top-10 reranked results, fetching missing bridge `doc_9:chunk_15` from the Doc Store and merging `14 + 15 + 16` (stripping duplicate overlap text!) gives the LLM one seamless 3-paragraph narrative for minimal extra tokens.
-4. **Metadata Payload Hygiene (Filterable vs. Embedded vs. Display-Only):**
-   - Put human-meaningful context (`Document Title`, `Section Path`, `Client/Product Name`) **into the embedded text header** so semantic + BM25 search matches them; put exact machine filters (`tenant_id`, `acl_groups`, `unix_timestamp`, `doc_type`) **into indexed metadata fields**; keep bulky UI data (`signed_png_url`, `highlight_bboxes_json`) **out of HNSW RAM** inside the external Parent Doc Store!
+#### Failure 2: Parent-Child Duplicate Explosion & Torn In-Place Re-Chunking
+After enabling `2.0×` Parent-Child expansion (`512 -> 1,024` tokens, `top_k = 10`) on the `80M`-chunk cluster, focused queries match `7` children from the **exact same** indemnity clause. Naive expansion fetches that `1,024`-token parent `7` times—burning `10,240+` tokens against our `8,000`-token context budget (`128%` overflow) and dropping secondary exhibits. Days later, an engineer re-chunks `10M` docs from `512` to `256` tokens by overwriting `chunks_prod` in place over `18` hours; live queries at `50` QPS mix `v1` vectors with overwritten `v2` parent rows, throwing `parent_id not found` errors.
 
-### Failure Modes in Production
+- **Detection:** Track `unique_parents / retrieved_children` (`< 0.4` indicates duplicate flooding), `context_budget_overflow_count`, and `missing_parent_id_rate`.
+- **Fixes:**
+  1. Over-fetch children (`top_k = 30–40`), **deduplicate by `parent_id` using `max(child_score)`**, and enforce a hard `8,000`-token context packer.
+  2. Treat `chunker_version` as immutable: backfill `chunks_v2` from cached parsed Markdown with live dual-writes, validate shadow recall, and flip `prod_chunks -> v2` atomically.
 
-#### Failure Mode 1: Silent Embedding Truncation Drops the Bottom Half of Large Chunks
-- **How It Happens at 2 AM:**
-  1. A developer configures a character splitter at `chunk_size = 3000` characters assuming `3000 ÷ 4 = 750 tokens < 512`—Wait: `750 > 512`, OR they switch from an `8,192-token` API embedder to a fast self-hosted `512-token` bi-encoder (`e5-large` / `bge-base`) whose tokenizer sets `truncation=True, max_length=512` by default.
-  2. Every chunk runs without throwing a single warning, silently discarding tokens `513..900` during embedding while still storing all `900` tokens in the payload.
-  3. Any fact appearing in the second half of a chunk becomes **100% unretrievable by dense vector search**, creating bizarre intermittent blind spots.
-- **How to Detect It in Metrics:**
-  - Track `chunk_token_length_p99` using the **exact embedding tokenizer** at ingest, and assert `max_chunk_tokens <= model.max_seq_length - prefix_header_tokens` in CI + runtime counters (`truncated_chunks_total == 0`).
-- **Exact Mitigation:**
-  1. Size splitters directly in **tokenizer token units** (`tiktoken` / HuggingFace `AutoTokenizer`), reserving `60–80` tokens explicitly for the prepended contextual breadcrumb header.
-  2. Set `truncation=False` (or explicit alert-and-resplit) in the embedding client so oversized inputs fail loud in staging instead of truncating silently.
+### Complete Runnable Code (Python)
 
-#### Failure Mode 2: Parent-Child Duplicate Explosion Blows Out the Prompt Token Budget
-- **How It Happens at 2 AM:**
-  1. You adopt Parent-Child chunking (`150-token` children pointing to `1,500-token` parents) and retrieve `top_k = 12` children.
-  2. On focused queries, `8` of those `12` children all come from the **exact same `1,500-token` parent section**! A naive context builder maps `[fetch_parent(c.parent_id) for c in top_children]`, stuffing the identical `1,500-token` section **`8` times (`12,000` duplicate tokens)** into the prompt and pushing genuine #2 and #3 documents out of the context window!
-- **How to Detect It in Metrics:**
-  - Monitor `unique_parents_per_query ÷ retrieved_children_per_query` and `duplicate_token_ratio` in the context builder span.
-- **Exact Mitigation:**
-  1. Deduplicate by `parent_id` **preserving the max child rerank score** (`parent_score = max(child.score for child in group)`), and over-fetch children (`top_k = 30–50`) so after collapsing by `parent_id` you still have `5–8` distinct high-ranking parent sections to rerank and feed the LLM.
-
----
-
-## 6. Production AI & Resume Tie-In
-
-### 1. Deloitte Internal Asset Discovery Chatbot (Slide-Level Atomic Chunks + Deck Breadcrumb Enrichment)
-- **The Architectural Fit:** In consulting decks (`Deloitte Slide RAG`), arbitrary `500-token` splitting across slide boundaries merges two unrelated client case studies, while splitting *inside* one slide separates a chart's title from its takeaway bullets.
-- **How You Engineered It:**
-  1. Treated **1 Slide = 1 Atomic Parent Unit**, pairing Gemini Flash Vision's structured Markdown (`slide_title`, `visual_layout`, `table_markdown`, `key_metrics`) with a prepended **Deck-Level Contextual Header**: `"[Practice: Financial Services | Client Sector: Retail Banking | Deck: Core Banking Modernization 2025 | Slide 14/42]"`.
-  2. Even if Slide 14 alone only wrote *"Cut batch settlement window by 62%"* without naming the industry, the contextual header allowed a consultant searching *"retail banking settlement latency benchmarks"* to hit Slide 14 (`91.4% Recall@5`).
-
-### 2. Network18 Sales Intelligence RAG Platform (Header-Preserving PDF Tables + Parent-Child Sections)
-- **The Architectural Fit:** Pre-call advertiser research combined scraped web news with multi-page media-kit and quarterly financial PDFs on **Cloud Run**. Splitting Markdown sections hierarchically while keeping financial rate-card and audience tables header-intact prevented unit/year mix-ups and kept retrieved context compact enough for sub-second Gemini synthesis.
-
-### Production Code: Structure-Aware Chunker with Header-Replicated Tables & Parent-Child Mapping (Python)
-
-A complete, runnable chunker that parses Markdown headings into `Parent` sections, keeps Markdown pipe-tables atomic (cloning headers onto every split slice when oversized!), prepends breadcrumb headers, and emits `Parent` + `Child` records:
+This standalone capacity and context-budget simulator matches the Live Calculator above 1:1—computing net stride, total index vectors, `INT8` `HNSW` RAM, retrieved prompt tokens, and the binding bottleneck (`Context Token Budget` vs. `Index RAM Budget`):
 
 ```python
-import hashlib, re
+import math
 from dataclasses import dataclass
 
-@dataclass
-class ParentChunk:
-    parent_id: str
-    doc_id: str
-    section_path: str
-    text: str
+@dataclass(frozen=True)
+class ChunkingConfig:
+    num_docs: int = 10_000_000
+    avg_doc_tokens: int = 3200
+    chunk_tokens: int = 512
+    overlap_pct: float = 15.0
+    top_k: int = 10
+    parent_mult: float = 2.0
+    vector_dims: int = 1536
+    bytes_per_dim: int = 1
+    ram_budget_gb: float = 300.0
+    context_budget_tokens: int = 8000
 
-@dataclass
-class ChildChunk:
-    child_id: str
-    parent_id: str
-    doc_id: str
-    embedded_text: str  # Breadcrumb header + child body (fed to Dense Embedder + BM25)
-    token_estimate: int
+def evaluate_chunking(cfg: ChunkingConfig) -> dict:
+    # Overlap repeats trailing tokens, shrinking net new tokens (stride) per chunk
+    stride = max(64, int(cfg.chunk_tokens * (1.0 - cfg.overlap_pct / 100.0)))
+    chunks_per_doc = math.ceil(cfg.avg_doc_tokens / stride)
+    total_chunks = cfg.num_docs * chunks_per_doc
+    # 1.5x accounts for HNSW graph links alongside INT8 quantized vectors
+    index_ram_gb = (total_chunks * cfg.vector_dims * cfg.bytes_per_dim * 1.5) / 1e9
+    retrieved_tokens = int(cfg.top_k * cfg.chunk_tokens * cfg.parent_mult)
 
-HEADING_RE = re.compile(r"^(#{1,3})\s+(.+)$")
-TABLE_SEP_RE = re.compile(r"^\s*\|?[\s:-]+\|[\s|:-]*$")
+    ram_util_pct = (index_ram_gb / cfg.ram_budget_gb) * 100.0
+    ctx_util_pct = (retrieved_tokens / cfg.context_budget_tokens) * 100.0
+    binding = "Context Token Budget" if ctx_util_pct >= ram_util_pct else "Index RAM Budget"
+    return {
+        "stride": stride, "chunks_per_doc": chunks_per_doc,
+        "total_chunks_m": round(total_chunks / 1e6, 1),
+        "index_ram_gb": round(index_ram_gb, 2), "retrieved_tokens": retrieved_tokens,
+        "ram_util_pct": round(ram_util_pct, 1), "ctx_util_pct": round(ctx_util_pct, 1),
+        "binding_limit": binding, "over_budget": ram_util_pct > 100.0 or ctx_util_pct > 100.0,
+    }
 
-def est_tokens(text: str) -> int:
-    # Conservative tokenizer proxy (~3.5 chars/tok handles code/tables safely; swap tiktoken in prod)
-    return max(1, int(len(text) / 3.5))
-
-def split_markdown_table_preserving_header(table_lines: list[str], max_body_tokens: int) -> list[str]:
-    """Splits a large Markdown pipe-table into row batches while cloning header + separator on every chunk."""
-    if len(table_lines) <= 2 or est_tokens("\n".join(table_lines)) <= max_body_tokens:
-        return ["\n".join(table_lines)]
-    header_block = table_lines[:2]  # Row 0 = column names, Row 1 = |---|---| alignment bar
-    header_str = "\n".join(header_block)
-    header_toks = est_tokens(header_str)
-    slices, cur_rows, cur_toks = [], [], header_toks
-    for row in table_lines[2:]:
-        rt = est_tokens(row)
-        if cur_rows and cur_toks + rt > max_body_tokens:
-            slices.append(header_str + "\n" + "\n".join(cur_rows))
-            cur_rows, cur_toks = [row], header_toks + rt
-        else:
-            cur_rows.append(row)
-            cur_toks += rt
-    if cur_rows:
-        slices.append(header_str + "\n" + "\n".join(cur_rows))
-    return slices
-
-def chunk_structured_markdown(
-    doc_id: str, doc_title: str, markdown: str, child_max_tokens: int = 220, overlap_sentences: int = 1
-) -> tuple[list[ParentChunk], list[ChildChunk]]:
-    sections: list[tuple[str, list[str]]] = [(doc_title, [])]
-    path_stack: list[tuple[int, str]] = []
-    for line in markdown.splitlines():
-        m = HEADING_RE.match(line)
-        if m:
-            lvl, heading = len(m.group(1)), m.group(2).strip()
-            while path_stack and path_stack[-1][0] >= lvl:
-                path_stack.pop()
-            path_stack.append((lvl, heading))
-            sections.append((" > ".join(h for _, h in path_stack), [line]))
-        else:
-            sections[-1][1].append(line)
-
-    parents, children = [], []
-    for sec_idx, (sec_path, lines) in enumerate(sections):
-        body = "\n".join(lines).strip()
-        if not body:
-            continue
-        pid = hashlib.sha1(f"{doc_id}:p:{sec_idx}:{sec_path}".encode()).hexdigest()[:16]
-        parents.append(ParentChunk(pid, doc_id, sec_path, body))
-        breadcrumb = f"[Doc: {doc_title} | Section: {sec_path}]\n"
-        budget = max(64, child_max_tokens - est_tokens(breadcrumb))
-
-        # Separate contiguous pipe-tables from prose blocks inside this section
-        i, units = 0, []
-        while i < len(lines):
-            if i + 1 < len(lines) and "|" in lines[i] and TABLE_SEP_RE.match(lines[i + 1]):
-                t_end = i + 2
-                while t_end < len(lines) and "|" in lines[t_end]:
-                    t_end += 1
-                units.extend(split_markdown_table_preserving_header(lines[i:t_end], budget))
-                i = t_end
-            else:
-                p_end = i + 1
-                while p_end < len(lines) and not (
-                    p_end + 1 < len(lines) and "|" in lines[p_end] and TABLE_SEP_RE.match(lines[p_end + 1])
-                ):
-                    p_end += 1
-                prose = "\n".join(lines[i:p_end]).strip()
-                if prose:
-                    sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", prose) if s.strip()]
-                    buf: list[str] = []
-                    for s in sents:
-                        if buf and est_tokens(" ".join(buf + [s])) > budget:
-                            units.append(" ".join(buf))
-                            buf = buf[-overlap_sentences:] + [s]
-                        else:
-                            buf.append(s)
-                    if buf:
-                        units.append(" ".join(buf))
-                i = p_end
-
-        for c_idx, unit in enumerate(units):
-            full_child = breadcrumb + unit
-            cid = f"{pid}:c{c_idx}"
-            children.append(ChildChunk(cid, pid, doc_id, full_child, est_tokens(full_child)))
-    return parents, children
+if __name__ == "__main__":
+    print("Baseline (512 tok, 2x parent):", evaluate_chunking(ChunkingConfig()))
+    print("Small Child (256 tok, 2x):", evaluate_chunking(ChunkingConfig(chunk_tokens=256)))
+    print("Balanced (256 tok, top_k=8):", evaluate_chunking(ChunkingConfig(chunk_tokens=256, top_k=8)))
 ```
 
 ---
 
-## 7. Common Interview Questions, Follow-Up Probes & Quick Recall
+## Tier 3 · Interview Mode: Chunking Strategies (Optional)
 
-### Q1: "How would you choose chunking strategies for (a) legal contracts, (b) a Python codebase, (c) consulting slide decks, and (d) support tickets—and how would you prove your choice?"
-- **What the interviewer is testing:** Modality-specific engineering judgment rather than one-size-fits-all `512`-token defaults, plus experimental rigor.
+### Why Interviewers Care
+
+> - **Why Interviewers Care:** Saying *"512 tokens with 50 overlap because that's the framework default"* is an immediate mid-level red flag. Senior candidates dispatch **by content structure**, solve **orphaned pronouns and split tables**, prove chunk size via **constant-token-budget character-span experiments**, and migrate **millions of chunks with zero downtime**.
+> - **The 10-Second Mental Model:** **"Chunk by content structure (AST for code, atomic slides, header-cloned tables, recursive prose). Contextualize before indexing (headers, LLM context, or late chunking) + tag `ACL`/time/path. Search small children, deduplicate `parent_id`, test at fixed token budgets, and migrate via blue-green alias."**
+
+### Real-World Project Tie-Ins
+
+1. **Deloitte Internal Asset Discovery Chatbot (`ChromaDB`, `LangGraph`, `Vision LLMs`, `Streamlit`):**
+   - Arbitrary `500`-token text splits shattered consulting slide decks—merging unrelated client case studies or separating a chart's numbers from its slide title. Treating **1 slide = 1 atomic unit** via Vision LLM structured descriptions enriched with deck metadata (`practice`, `client_sector`, `deck_title`, `slide_num`, `ACL`) kept every slide self-contained.
+   - **Defending at `100×` scale (`10M` docs):** Store full slide payloads and image pointers in SSD/object storage, keep only `INT8` child vectors (`~184–300 GB` budget) + indexed `ACL`/metadata filters in `HNSW`, and swap VLM/chunker updates via blue-green index aliases.
+2. **Network18 Sales Intelligence RAG Platform (`RAG`, `Web Scraping`, `Gemini`, `Cloud Run`):**
+   - Combining scraped advertiser news with multi-page PDF media kits and rate cards failed when table rows lost currency units (`₹ Lakhs` vs `₹ Crores`) or column years. Structure-aware table slicing (cloning headers per batch) paired with Parent-Child retrieval kept retrieved evidence accurate inside Gemini's latency and context budget on Cloud Run.
+   - **Defending at `100×` scale:** Persist parsed Markdown per `doc_hash` in GCS/S3 so re-chunking never re-pays PDF parsing, deduplicate child hits by `parent_id` before context packing, and shard `HNSW` + `BM25` with versioned cache keys.
+
+### Q1: "How do you choose chunking strategies for contracts, code, slides, tables, and transcripts—and prove your chunk size?"
+
+- **What the interviewer is testing:** Modality-driven architecture and unbiased offline experiment design.
 - **How to answer simply:**
-  > "I dispatch by content structure rather than using one global splitter:
-  > For **legal contracts**, I split along numbered clause/section headers using **Parent-Child (`~200-token` children pointing to `~1,000-token` parent clauses)** plus **contextual headers** (`[Party | Agreement | Section 4.2]`) so cross-references and pronouns like 'the Company' never lose identity.
-  > For **Python code**, I parse with **Tree-sitter AST** along `class` and `def` boundaries, prepending the file path, module imports, and enclosing class signature.
-  > For **consulting slide decks**, **one slide is one natural semantic parent**—splitting mid-slide breaks visual coherence, so we index the structured VLM slide summary enriched with deck-level metadata.
-  > For **support tickets**, short tickets (`<500 tokens`) stay whole, while long multi-day threads are segmented into `(issue_summary + resolution_turn)` pairs so resolved answers aren't buried under early troubleshooting chatter.
-  > To prove any parameter choice, I run an offline grid over a 200-query golden set holding total prompt token budget constant (`e.g., 4,000 tokens`), measuring character-span Context Recall and final Answer Faithfulness against vector RAM cost."
-- **Likely Follow-Up Probe ("The Double-Click"):**
-  - *Interviewer:* "Why hold total prompt token budget constant (`16 × 256` vs `4 × 1024`) instead of holding `top_k = 5` constant?"
-  - *Your Answer:* "If you hold `top_k = 5` constant, `5 × 1024` gives the LLM `5,120` tokens of evidence while `5 × 256` only gives `1,280` tokens—so `1024` wins Recall unfairly just by reading 4× more text! Fixing the total token budget isolates whether fine-grained selection genuinely beats coarse blocks at the exact same inference cost."
+  > "I dispatch chunking by document structure rather than using one global token count. For contracts, I use heading-aware recursive splitting with Parent-Child mapping so clauses stay whole. For code, I parse `Tree-sitter` AST nodes along class and function boundaries, prepending file paths and imports. For slide decks, one slide equals one atomic chunk. For tall tables, I clone the caption, units, and column header row onto every 25-row slice. Only on unheaded ASR transcripts or long chat logs do I use speaker-turn windows with semantic similarity cuts. To prove the chunk size on a 200-query golden set, I hold total retrieved prompt tokens constant—for instance, comparing 15 chunks at 512 tokens against 30 chunks at 256 tokens within an 8,000-token budget—and score character-span overlap (`IoU`) plus final answer faithfulness against index RAM."
+- **Likely Follow-Up Probe:** *Why hold total retrieved tokens constant instead of holding `top_k = 10` constant?*
+  - **Answer:** At fixed `top_k = 10`, `512`-token chunks feed the LLM `2×` more text than `256`-token chunks (`5,120` vs `2,560` tokens), making larger chunks win recall unfairly from raw text volume rather than retrieval precision per token.
 
-### Q2: "Users ask 'What is Acme's Q4 churn rate?' and your RAG retrieves Globex's Q4 churn rate because the chunk only says 'Q4 churn dropped to 2.1%.' How do you fix this?"
-- **What the interviewer is testing:** Solving the orphaned-context / anaphora problem at ingest time (Contextual Headers, Contextual Retrieval, Late Chunking).
+### Q2: "Users ask about Acme Corp's liability cap, yet RAG retrieves Globex's `$5M` cap from an orphaned chunk saying `'Its cap is $5M.'` How do you fix this?"
+
+- **What the interviewer is testing:** Fixing de-contextualized chunks at ingest (Contextual Headers, Contextual Retrieval, Late Chunking) and metadata hygiene.
 - **How to answer simply:**
-  > "That's the classic de-contextualized chunk failure—once sliced out of Page 12, the sentence loses the subject 'Acme' that appeared in the document title or H1 header.
-  > My first, zero-cost fix is **Deterministic Contextual Headers**: prepend `[Document: Acme Q4 Board Pack | Section: Retention Metrics]` directly into the text string before computing both the dense embedding and the BM25 sparse terms. That immediately puts 'Acme' into both lexical and vector space.
-  > For complex legal or financial documents where implicit context isn't in headings alone, I add **Anthropic-style Contextual Retrieval**—passing the prefix-cached full document plus the chunk to a cheap Flash model at ingest time to generate a 50-token situating prefix—which eliminates cross-entity confusion for roughly $1–$2 per million corpus tokens."
-- **Likely Follow-Up Probe ("The Double-Click"):**
-  - *Interviewer:* "How does Late Chunking compare to Contextual Retrieval?"
-  - *Your Answer:* "Late Chunking runs a long-context (`8K`) embedding model over the whole document first so token vectors absorb 'Acme' via self-attention before mean-pooling per chunk—saving the LLM generation call—but unlike Contextual Retrieval, it doesn't add the literal word `'Acme'` into the chunk text for BM25 keyword search."
+  > "Once sliced out of page 19, the sentence loses `'Acme Corp'` from the title and section header, so both vector similarity and `BM25` confuse Acme with Globex. My zero-cost first fix is Deterministic Contextual Chunk Headers—prepending `[Doc: Acme 2025 MSA | Path: 4.2 Liability]` right into the chunk text before embedding and `BM25` indexing, alongside indexed metadata for `source`, `section_path`, `ACL` groups, and `timestamp`. For implicit legal references where headings aren't enough, I run Anthropic-style Contextual Retrieval using prompt caching on the full document to prepend a 50-token situating sentence for roughly `$1–$2` per million corpus tokens."
+- **Likely Follow-Up Probe:** *When would you pick Late Chunking instead of Contextual Retrieval?*
+  - **Answer:** Late Chunking encodes an `<= 8K` document in one bi-encoder pass before pooling chunk spans—saving LLM generation cost and fixing pronouns in dense vector space—but because it adds no literal words to text, I still pair it with deterministic breadcrumb headers so `BM25` matches exact entity names.
 
-### Q3: "How do you re-chunk a 100-million-chunk production index to a new chunking strategy with zero downtime?"
-- **What the interviewer is testing:** Production data-migration discipline (immutable index versions, dual-write, alias cutover, rollback).
+### Q3: "How do you run Parent-Child retrieval inside an `8,000`-token budget and migrate `10M` docs to a new chunk size with zero downtime?"
+
+- **What the interviewer is testing:** Avoiding query-time parent duplication and executing immutable blue-green index migrations.
 - **How to answer simply:**
-  > "Changing chunk boundaries changes chunk counts and IDs, so in-place mutation causes torn reads and orphan chunks. I treat `chunker_version` as an immutable index version and run a 4-step blue-green migration:
-  > 1. Spin up `chunks_v2` alongside live `chunks_v1` and backfill `v2` from our cached parsed Markdown in object storage (so we don't re-pay OCR/VLM parsing costs!).
-  > 2. Enable **dual-writing** on the live ingestion queue so any document edited during the 24-hour backfill updates both `v1` and `v2`.
-  > 3. Run offline span-recall gates plus 5% shadow query comparison (`v2` vs `v1` reranker & faithfulness scores).
-  > 4. Atomically flip the read alias `chunks_prod -> chunks_v2` in `<1ms`, keep `v1` warm for 48 hours for instant rollback, then drop `v1`."
-- **Likely Follow-Up Probe ("The Double-Click"):**
-  - *Interviewer:* "What happens to cached semantic/RAG answers during the alias flip?"
-  - *Your Answer:* "Include `index_alias_version` in your response/retrieval cache key namespace (or let short TTLs expire naturally) so cited chunk IDs returned from cache never point to deleted `v1` chunk records."
-
-### Q4: "When does Semantic Chunking (splitting by sentence-embedding similarity drops) lose in production?"
-- **What the interviewer is testing:** Ability to see past hype and weigh ingest compute/variance against structural signals.
-- **How to answer simply:**
-  > "Semantic chunking embeds every single sentence window at ingest time—adding 5–10× embedding compute—and produces highly uneven chunk lengths unless heavily clamped. On 90% of enterprise HTML, Markdown, code, and PDFs where authors already organized ideas with headings, lists, and paragraphs, structure-aware recursive splitting + breadcrumb headers matches or beats semantic chunking at near-zero CPU cost. Semantic chunking only earns its keep on long, unformatted monologue/dialogue streams like 2-hour ASR call transcripts that have zero headings or paragraph breaks."
-- **Likely Follow-Up Probe ("The Double-Click"):**
-  - *Interviewer:* "How do you chunk a 3-hour multi-speaker customer call transcript?"
-  - *Your Answer:* "Group speaker-diarized turns (`[00:14:22 Agent]: ...`) into ~250-token conversational windows with 1–2 turn overlap, use semantic valley cuts only to separate major topic shifts, and prepend call metadata (`customer_tier`, `product`, `date`) to every window."
-
-### 60-Second Rapid Fire (Self-Check)
-- **Q: How do you chunk a 200-row Markdown financial table without losing column names and units?**
-  - **A:** Split every `~20–30` rows **and clone the table caption + header row + `|---|` separator onto every single sub-chunk**.
-- **Q: What bug hits Parent-Child retrieval if `top_k = 10` children all match the same section?**
-  - **A:** Duplicate parent expansion floods the prompt with `10` copies of the same section—always over-fetch children and **deduplicate by `parent_id`** (`max(child_score)`).
-- **Q: Why must offline chunk-size experiments hold *total prompt tokens* constant rather than `top_k`?**
-  - **A:** At fixed `top_k = 5`, `1024-token` chunks feed `4×` more text than `256-token` chunks, confounding chunk quality with raw context volume.
-- **Q: What causes silent half-chunk blindness when switching embedding models?**
-  - **A:** Tokenizer mismatch + `truncation=True` silently dropping tokens past `max_seq_length` (`e.g., 512`).
-
-### Deliverable & Canonical Problems Unlocked
-- **Deliverable:** Write your 1-page Chunking Decision Table (`Legal`, `Code`, `Slides`, `Tables`, `Tickets`, `Transcripts`) + offline character-span `Recall@Budget` evaluation plan.
-- **Canonical Problems Unlocked:** [Design an Enterprise Knowledge Assistant (RAG)](/problems?id=enterprise-rag) · [Design a Web Answer Engine](/problems?id=answer-engine) · [Design a Copilot-style Code Assistant](/problems?id=code-assistant)
+  > "On our 10M-document platform, `top_k = 10` at 512 tokens with `2×` parent expansion equals `10,240` tokens—already `28%` over an `8,000`-token budget—and multiple child hits from the same section can fill the prompt with duplicates. So I index 256-token children in `HNSW`, keep parents on SSD, over-fetch `top_k = 30`, deduplicate by `parent_id` using `max(child_score)`, and pack unique parents up to `8,000` tokens. To re-chunk all 10M docs from 512 to 256 tokens with zero downtime, I never mutate live chunk IDs in place: I backfill a shadow `chunks_v2` index from cached parsed Markdown in object storage, dual-write live updates to `v1` and `v2`, pass offline span-recall and shadow checks, and atomically flip the read alias while keeping `v1` warm for 48 hours."
+- **Likely Follow-Up Probe:** *What happens if cached RAG answers still cite deleted `v1` chunk IDs after the alias swap?*
+  - **Answer:** Include `chunker_version` inside the L1/L2 response cache key namespace so `v2` queries never serve cached answers pointing to `v1` chunk citations.
