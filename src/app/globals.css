@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;0,7..72,700;1,7..72,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,8 +6,29 @@
 
 @layer base {
   :root {
+    color-scheme: light dark;
+
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
     --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-serif-book: "Literata", Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-serif-classic: "Newsreader", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --font-readable: "Atkinson Hyperlegible", Verdana, Geneva, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Ebook Reader Defaults */
+    --reader-font-family: var(--font-sans);
+    --reader-font-size: 16px;
+    --reader-font-weight: 400;
+    --reader-line-height: 1.75;
+    --reader-para-gap: 1em;
+    --reader-measure: 66ch;
+    --reader-text-align: left;
 
     /* Light Theme */
     --background: 210 20% 98%;           /* #f8f9fb */
@@ -44,7 +65,83 @@
     --tier-interview-bg: 270 95% 94%;    /* #f3e8ff */
   }
 
+  .sepia {
+    color-scheme: light;
+
+    /* Sepia Theme — Warm Archival Book Paper */
+    --background: 38 42% 93%;           /* #f4ede0 warm parchment */
+    --foreground: 28 34% 16%;           /* #36281c deep espresso ink */
+    --card: 39 50% 96%;                 /* #faf5eb archival cream page */
+    --card-foreground: 28 34% 16%;      /* #36281c */
+    --popover: 39 52% 97%;              /* #fbf7ef */
+    --popover-foreground: 28 34% 16%;
+    --primary: 24 68% 34%;              /* #92441b leather burnt-sienna */
+    --primary-foreground: 39 50% 97%;
+    --secondary: 36 34% 88%;            /* #ebe1cf */
+    --secondary-foreground: 28 34% 18%;
+    --muted: 37 32% 89%;                /* #ede4d4 */
+    --muted-foreground: 29 19% 38%;     /* #73604e warm umber */
+    --accent: 192 48% 30%;              /* #286471 editorial slate-teal */
+    --accent-foreground: 39 50% 97%;
+    --destructive: 6 65% 42%;           /* #b13325 */
+    --destructive-foreground: 39 50% 97%;
+    --border: 34 28% 80%;               /* #dad0be */
+    --input: 34 28% 80%;
+    --ring: 24 68% 34%;
+
+    --scrollbar-track: #f4ede0;
+    --scrollbar-thumb: #cbbca4;
+    --scrollbar-thumb-hover: #ad9a7d;
+
+    /* 3-Tier Study Palette (Sepia Book Mode) */
+    --tier-fast: 215 68% 38%;
+    --tier-fast-bg: 38 46% 89%;
+    --tier-deep: 175 64% 28%;
+    --tier-deep-bg: 38 44% 89%;
+    --tier-interview: 274 52% 42%;
+    --tier-interview-bg: 38 44% 89%;
+  }
+
+  .sage {
+    color-scheme: light;
+
+    /* Eye-Care Sage Theme — Soft Botanical Green Paper */
+    --background: 118 22% 94%;          /* #edf3ec */
+    --foreground: 145 22% 15%;          /* #1e2e24 */
+    --card: 115 28% 97%;                /* #f5f9f4 */
+    --card-foreground: 145 22% 15%;
+    --popover: 115 30% 98%;
+    --popover-foreground: 145 22% 15%;
+    --primary: 148 42% 30%;             /* #2c6c4a */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 118 18% 89%;
+    --secondary-foreground: 145 22% 17%;
+    --muted: 118 18% 90%;
+    --muted-foreground: 142 14% 37%;
+    --accent: 188 46% 32%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 4 64% 44%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 120 16% 82%;
+    --input: 120 16% 82%;
+    --ring: 148 42% 30%;
+
+    --scrollbar-track: #edf3ec;
+    --scrollbar-thumb: #b4c7b3;
+    --scrollbar-thumb-hover: #90ad8f;
+
+    /* 3-Tier Study Palette (Eye-Care Sage) */
+    --tier-fast: 215 72% 42%;
+    --tier-fast-bg: 132 30% 90%;
+    --tier-deep: 170 68% 28%;
+    --tier-deep-bg: 145 32% 89%;
+    --tier-interview: 268 55% 46%;
+    --tier-interview-bg: 132 28% 90%;
+  }
+
   .dark {
+    color-scheme: dark;
+
     /* Dark Theme — Calm Obsidian */
     --background: 240 10% 5%;            /* #0b0b0e */
     --foreground: 210 20% 96%;           /* #f3f4f6 */
@@ -78,6 +175,39 @@
     --tier-interview: 270 91% 73%;       /* #c084fc purple-400 */
     --tier-interview-bg: 272 54% 20%;
   }
+
+  /* Placed AFTER .dark so OLED True Black overrides .dark cleanly */
+  .amoled {
+    color-scheme: dark;
+
+    --background: 0 0% 0%;               /* #000000 pure OLED black */
+    --foreground: 210 20% 94%;
+    --card: 240 8% 4.5%;                 /* #0b0b0d */
+    --card-foreground: 210 20% 94%;
+    --popover: 240 8% 6%;
+    --popover-foreground: 210 20% 94%;
+    --secondary: 240 6% 10%;
+    --secondary-foreground: 210 20% 94%;
+    --muted: 240 6% 9%;
+    --muted-foreground: 215 14% 62%;
+    --border: 240 5% 15%;
+    --input: 240 5% 15%;
+
+    --scrollbar-track: #000000;
+    --scrollbar-thumb: #27272a;
+    --scrollbar-thumb-hover: #3f3f46;
+  }
+}
+
+:root {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html {
+  accent-color: hsl(var(--primary));
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 html,
@@ -91,50 +221,239 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Reader Font Scale Settings (Scales all rem units proportionally) */
-html {
-  font-size: 16px;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
+/* Sepia Book-Type Look: subtle warm page vignette & archival paper depth */
+.sepia body {
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 250, 238, 0.55) 0%, transparent 65%),
+    radial-gradient(ellipse at 50% 100%, rgba(186, 156, 114, 0.14) 0%, transparent 70%);
 }
 
-html[data-font-scale="md"] {
-  font-size: 17.5px;
+.sepia .reader-article > section {
+  box-shadow:
+    0 1px 2px rgba(54, 40, 28, 0.06),
+    0 12px 28px -14px rgba(82, 58, 28, 0.16),
+    inset 0 1px 0 rgba(255, 252, 245, 0.7);
 }
 
-html[data-font-scale="lg"] {
-  font-size: 19px;
+.sage .reader-article > section {
+  box-shadow:
+    0 1px 2px rgba(30, 46, 36, 0.05),
+    0 10px 24px -14px rgba(44, 108, 74, 0.14),
+    inset 0 1px 0 rgba(245, 252, 244, 0.8);
 }
 
-@media (max-width: 640px) {
-  html {
-    font-size: 16.5px;
+/* Ebook Reader Customization Attributes */
+html[data-reader-font="sans"] {
+  --reader-font-family: var(--font-sans);
+}
+
+html[data-reader-font="literata"] {
+  --reader-font-family: var(--font-serif-book);
+}
+
+html[data-reader-font="newsreader"] {
+  --reader-font-family: var(--font-serif-classic);
+}
+
+html[data-reader-font="atkinson"] {
+  --reader-font-family: var(--font-readable);
+}
+
+html[data-reader-font="mono"] {
+  --reader-font-family: var(--font-mono);
+}
+
+html[data-reader-leading="compact"] {
+  --reader-line-height: 1.5;
+}
+
+html[data-reader-leading="normal"] {
+  --reader-line-height: 1.75;
+}
+
+html[data-reader-leading="relaxed"] {
+  --reader-line-height: 2.0;
+}
+
+html[data-reader-width="narrow"] {
+  --reader-measure: 56ch;
+}
+
+html[data-reader-width="medium"] {
+  --reader-measure: 66ch;
+}
+
+html[data-reader-width="wide"] {
+  --reader-measure: 78ch;
+}
+
+html[data-reader-align="left"] {
+  --reader-text-align: left;
+}
+
+html[data-reader-align="justify"] {
+  --reader-text-align: justify;
+}
+
+html[data-reader-weight="regular"] {
+  --reader-font-weight: 400;
+}
+
+html[data-reader-weight="medium"] {
+  --reader-font-weight: 500;
+}
+
+html[data-reader-para="tight"] {
+  --reader-para-gap: 0.65em;
+}
+
+html[data-reader-para="normal"] {
+  --reader-para-gap: 1em;
+}
+
+html[data-reader-para="relaxed"] {
+  --reader-para-gap: 1.45em;
+}
+
+/* Reader Typography Targets (Prose only; code stays monospace) */
+.reader-heading {
+  font-family: var(--reader-font-family);
+}
+
+.reader-measure {
+  max-width: var(--reader-measure);
+}
+
+.reader-p,
+.reader-list {
+  font-family: var(--reader-font-family);
+  font-size: var(--reader-font-size);
+  font-weight: var(--reader-font-weight);
+  line-height: var(--reader-line-height);
+  margin-top: var(--reader-para-gap);
+  margin-bottom: var(--reader-para-gap);
+  max-width: var(--reader-measure);
+  text-align: var(--reader-text-align);
+}
+
+.bionic-stem {
+  font-weight: 700;
+  color: hsl(var(--foreground));
+}
+
+html[data-reader-font="literata"] .reader-article,
+html[data-reader-font="newsreader"] .reader-article {
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+html[data-reader-font="atkinson"] .reader-article,
+html[data-reader-font="mono"] .reader-article {
+  font-feature-settings: normal;
+}
+
+html[data-reader-align="justify"] .reader-p,
+html[data-reader-align="justify"] .reader-list li {
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  text-wrap: pretty;
+}
+
+.reader-h2 {
+  font-size: clamp(1.125rem, calc(var(--reader-font-size) * 1.32), 1.95rem);
+  line-height: 1.3;
+}
+
+.reader-h3 {
+  font-size: clamp(1rem, calc(var(--reader-font-size) * 1.12), 1.65rem);
+  line-height: 1.38;
+}
+
+.reader-h4 {
+  font-size: clamp(0.9375rem, var(--reader-font-size), 1.45rem);
+  line-height: 1.45;
+}
+
+.reader-article blockquote {
+  font-family: var(--reader-font-family);
+  font-size: var(--reader-font-size);
+  font-weight: var(--reader-font-weight);
+  line-height: var(--reader-line-height);
+  max-width: var(--reader-measure);
+}
+
+.reader-article pre,
+.reader-article code,
+.code-editor {
+  font-family: var(--font-mono);
+  text-align: left;
+  hyphens: none;
+}
+
+/* Legacy fallback for WebKit/Blink browsers without standard scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
   }
-  html[data-font-scale="md"] {
-    font-size: 18px;
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
   }
-  html[data-font-scale="lg"] {
-    font-size: 19.5px;
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
   }
 }
 
-/* Custom adaptive scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Progressive enhancement: Popover + CSS Anchor Positioning for Reader Settings */
+@supports (position-area: block-end) {
+  [popover].reader-popover {
+    inset: auto;
+    margin: 0;
+    margin-top: 0.5rem;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
+@supports not (position-area: block-end) {
+  [popover].reader-popover {
+    position: fixed;
+    inset: 3.75rem 1rem auto auto;
+    margin: 0;
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 9999px;
-}
+/* Fallback for browsers without accent-color on range slider */
+@supports not (accent-color: auto) {
+  input[type="range"].reader-size-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+  input[type="range"].reader-size-slider::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 6px;
+    background: hsl(var(--border));
+    border-radius: 9999px;
+  }
+
+  input[type="range"].reader-size-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    width: 16px;
+    border-radius: 9999px;
+    background: hsl(var(--primary));
+    cursor: pointer;
+    margin-top: -5px;
+  }
 }
 
 /* Focus visibility - WCAG 2.2 AA compliant */
@@ -186,6 +505,11 @@ mark.text-highlight-amber {
   color: #78350f;
   border-bottom: 2px solid #f59e0b;
 }
+.sepia mark.text-highlight-amber {
+  background-color: rgba(217, 119, 6, 0.18);
+  color: #5b2c06;
+  border-bottom: 2px solid #b45309;
+}
 .dark mark.text-highlight-amber {
   background-color: rgba(245, 158, 11, 0.24);
   color: #fef3c7;
@@ -197,6 +521,11 @@ mark.text-highlight-emerald {
   background-color: rgba(16, 185, 129, 0.2);
   color: #064e3b;
   border-bottom: 2px solid #10b981;
+}
+.sepia mark.text-highlight-emerald {
+  background-color: rgba(13, 148, 136, 0.16);
+  color: #134e4a;
+  border-bottom: 2px solid #0f766e;
 }
 .dark mark.text-highlight-emerald {
   background-color: rgba(16, 185, 129, 0.24);
@@ -210,6 +539,11 @@ mark.text-highlight-indigo {
   color: #312e81;
   border-bottom: 2px solid #6366f1;
 }
+.sepia mark.text-highlight-indigo {
+  background-color: rgba(67, 56, 202, 0.14);
+  color: #2e2968;
+  border-bottom: 2px solid #4f46e5;
+}
 .dark mark.text-highlight-indigo {
   background-color: rgba(99, 102, 241, 0.26);
   color: #e0e7ff;
@@ -221,6 +555,11 @@ mark.text-highlight-rose {
   background-color: rgba(244, 63, 94, 0.2);
   color: #881337;
   border-bottom: 2px solid #f43f5e;
+}
+.sepia mark.text-highlight-rose {
+  background-color: rgba(190, 18, 60, 0.14);
+  color: #6f152c;
+  border-bottom: 2px solid #be123c;
 }
 .dark mark.text-highlight-rose {
   background-color: rgba(244, 63, 94, 0.26);
@@ -319,6 +658,10 @@ mark.text-highlight-rose {
   background-color: rgba(245, 158, 11, 0.07);
   border: 1px solid rgba(245, 158, 11, 0.28);
 }
+.sepia .highlight-inline-callout-amber {
+  background-color: rgba(217, 119, 6, 0.1);
+  border: 1px solid rgba(180, 83, 9, 0.3);
+}
 .dark .highlight-inline-callout-amber {
   background-color: rgba(245, 158, 11, 0.09);
   border: 1px solid rgba(251, 191, 36, 0.25);
@@ -327,6 +670,10 @@ mark.text-highlight-rose {
 .highlight-inline-callout-emerald {
   background-color: rgba(16, 185, 129, 0.07);
   border: 1px solid rgba(16, 185, 129, 0.28);
+}
+.sepia .highlight-inline-callout-emerald {
+  background-color: rgba(13, 148, 136, 0.08);
+  border: 1px solid rgba(15, 118, 110, 0.28);
 }
 .dark .highlight-inline-callout-emerald {
   background-color: rgba(16, 185, 129, 0.09);
@@ -337,6 +684,10 @@ mark.text-highlight-rose {
   background-color: rgba(99, 102, 241, 0.07);
   border: 1px solid rgba(99, 102, 241, 0.28);
 }
+.sepia .highlight-inline-callout-indigo {
+  background-color: rgba(67, 56, 202, 0.08);
+  border: 1px solid rgba(79, 70, 229, 0.26);
+}
 .dark .highlight-inline-callout-indigo {
   background-color: rgba(99, 102, 241, 0.1);
   border: 1px solid rgba(129, 140, 248, 0.28);
@@ -345,6 +696,10 @@ mark.text-highlight-rose {
 .highlight-inline-callout-rose {
   background-color: rgba(244, 63, 94, 0.07);
   border: 1px solid rgba(244, 63, 94, 0.28);
+}
+.sepia .highlight-inline-callout-rose {
+  background-color: rgba(190, 18, 60, 0.08);
+  border: 1px solid rgba(190, 18, 60, 0.26);
 }
 .dark .highlight-inline-callout-rose {
   background-color: rgba(244, 63, 94, 0.1);
@@ -403,6 +758,22 @@ mark.text-highlight-rose {
   padding: 0;
   background: transparent;
   color: #e6edf3;
+}
+
+/* Warm espresso-charcoal code editor chrome in Sepia Book Mode */
+.sepia .code-editor {
+  background-color: #221c17;
+  border-color: #3d332a;
+}
+
+.sepia .code-editor > div:first-child {
+  background-color: #2b241d;
+  border-color: rgba(255, 245, 230, 0.1);
+}
+
+.sepia .code-editor pre,
+.sepia .code-editor > div:last-child > div:first-child {
+  background-color: #221c17;
 }
 
 /* Keywords: def, class, return, import, async, from, SELECT, WHERE, JOIN */

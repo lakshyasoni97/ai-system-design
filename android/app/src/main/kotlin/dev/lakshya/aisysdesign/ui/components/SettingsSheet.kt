@@ -21,17 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +57,8 @@ fun SettingsSheet(
   prefs: UserPrefs,
   onSetThemeMode: (ThemeMode) -> Unit,
   onSetDynamicColor: (Boolean) -> Unit,
+  onApplyBookLook: () -> Unit = {},
+  onResetTypography: () -> Unit = {},
   onUpdateReminder: (Boolean, Int, Int) -> Unit,
   onSendTestNotification: () -> Unit,
   onExportJson: () -> String,
@@ -122,14 +123,29 @@ fun SettingsSheet(
         ) {
           Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            ThemeMode.entries.forEachIndexed { idx, mode ->
-              SegmentedButton(
-                selected = prefs.themeMode == mode,
-                onClick = { onSetThemeMode(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index = idx, count = ThemeMode.entries.size),
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ThemeMode.entries.forEach { mode ->
+              val selected = prefs.themeMode == mode
+              Surface(
+                shape = CircleShape,
+                color =
+                  if (selected) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                  .clip(CircleShape)
+                  .clickable { onSetThemeMode(mode) },
               ) {
-                Text(mode.label)
+                Text(
+                  text = mode.label,
+                  style = MaterialTheme.typography.labelMedium,
+                  color =
+                    if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                )
               }
             }
           }
@@ -142,7 +158,7 @@ fun SettingsSheet(
             Column(modifier = Modifier.weight(1f)) {
               Text("Wallpaper Dynamic Color", style = MaterialTheme.typography.titleMedium)
               Text(
-                text = if (prefs.useDynamicColor) "Follows Android Material You wallpaper" else "Using Warm Buckwheat Oat & Sage",
+                text = if (prefs.useDynamicColor) "Follows Material You on Light/Dark/Auto" else "Using Warm Buckwheat Oat & Sage",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -150,6 +166,43 @@ fun SettingsSheet(
             Switch(
               checked = prefs.useDynamicColor,
               onCheckedChange = onSetDynamicColor,
+            )
+          }
+        }
+      }
+
+      // 1b. Reader Typography Defaults
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text("READER TYPOGRAPHY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            text = "${prefs.readerFont.label} · ${prefs.fontSizeSp}sp · ${prefs.lineSpacing.label} spacing · ${prefs.textAlign.label}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            TactilePillButton(
+              text = "Book Look",
+              icon = Icons.Rounded.AutoStories,
+              onClick = onApplyBookLook,
+              modifier = Modifier.weight(1f),
+            )
+            TactilePillButton(
+              text = "Reset",
+              icon = Icons.Rounded.RestartAlt,
+              containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+              contentColor = MaterialTheme.colorScheme.onSurface,
+              onClick = onResetTypography,
             )
           }
         }

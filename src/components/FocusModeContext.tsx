@@ -11,6 +11,8 @@ interface FocusModeContextValue {
   setActiveTier: (tier: StudyTabId | null) => void;
   articleTitle: string;
   setArticleTitle: (title: string) => void;
+  activeMinutes: number;
+  setActiveMinutes: (mins: number) => void;
 }
 
 const FocusModeContext = createContext<FocusModeContextValue>({
@@ -21,6 +23,8 @@ const FocusModeContext = createContext<FocusModeContextValue>({
   setActiveTier: () => {},
   articleTitle: "",
   setArticleTitle: () => {},
+  activeMinutes: 0,
+  setActiveMinutes: () => {},
 });
 
 const STORAGE_KEY = "antigravity_focus_mode_v1";
@@ -29,6 +33,7 @@ export function FocusModeProvider({ children }: { children: React.ReactNode }) {
   const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
   const [activeTier, setActiveTier] = useState<StudyTabId | null>(null);
   const [articleTitle, setArticleTitle] = useState<string>("");
+  const [activeMinutes, setActiveMinutes] = useState<number>(0);
 
   useEffect(() => {
     try {
@@ -101,6 +106,8 @@ export function FocusModeProvider({ children }: { children: React.ReactNode }) {
         setActiveTier,
         articleTitle,
         setArticleTitle,
+        activeMinutes,
+        setActiveMinutes,
       }}
     >
       {children}

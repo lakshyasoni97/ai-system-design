@@ -31,7 +31,9 @@ import {
   Cloud,
   RefreshCw,
   CalendarDays,
-  Type,
+  BookOpen,
+  Leaf,
+  Contrast,
   Maximize2,
   Minimize2,
 } from "lucide-react";
@@ -41,14 +43,17 @@ import flashcardsData from "@/data/flashcards.json";
 import problemsData from "@/data/problems.json";
 import { useProgress } from "./ProgressProvider";
 import { useTheme } from "./ThemeProvider";
+import { useReaderPreferences } from "./ReaderPreferencesContext";
 import { useFocusMode } from "./FocusModeContext";
 import { getTierTheme } from "@/lib/tierTheme";
 import CloudSyncModal from "./CloudSyncModal";
+import ReaderSettingsPopover from "./ReaderSettingsPopover";
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme, toggleTheme } = useTheme();
+  const { applyBookTypography } = useReaderPreferences();
   const {
     completedSessions,
     completedItems,
@@ -75,13 +80,22 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
   const [paletteQuery, setPaletteQuery] = useState<string>("");
   const [selectedPaletteIndex, setSelectedPaletteIndex] = useState<number>(0);
-  const [fontScale, setFontScale] = useState<"sm" | "md" | "lg">("sm");
   const [readProgress, setReadProgress] = useState<number>(0);
 
   const isArticlePage = /^\/(roadmap|fundamentals)\/[^/]+/.test(pathname);
-  const { isFocusMode, toggleFocusMode, activeTier, articleTitle } = useFocusMode();
+  const { isFocusMode, toggleFocusMode, activeTier, articleTitle, activeMinutes } = useFocusMode();
   const focusActive = isFocusMode && isArticlePage;
   const activeTierTheme = getTierTheme(activeTier);
+  const minsRemaining =
+    activeMinutes > 0
+      ? Math.max(1, Math.round((activeMinutes * (100 - readProgress)) / 100))
+      : 0;
+  const readingRemainingLabel =
+    activeMinutes > 0
+      ? readProgress >= 98
+        ? "Done"
+        : `~${minsRemaining}m left`
+      : null;
 
   useEffect(() => {
     if (!isArticlePage) {
@@ -131,37 +145,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, isArticlePage, focusActive, activeTier]);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("antigravity_font_scale_v1") as "sm" | "md" | "lg" | null;
-      if (saved && ["sm", "md", "lg"].includes(saved)) {
-        setFontScale(saved);
-        if (saved === "sm") {
-          document.documentElement.removeAttribute("data-font-scale");
-        } else {
-          document.documentElement.setAttribute("data-font-scale", saved);
-        }
-      }
-    } catch {}
-  }, []);
-
-  const cycleFontScale = () => {
-    const nextScale: Record<"sm" | "md" | "lg", "sm" | "md" | "lg"> = {
-      sm: "md",
-      md: "lg",
-      lg: "sm",
-    };
-    const val = nextScale[fontScale];
-    setFontScale(val);
-    try {
-      localStorage.setItem("antigravity_font_scale_v1", val);
-      if (val === "sm") {
-        document.documentElement.removeAttribute("data-font-scale");
-      } else {
-        document.documentElement.setAttribute("data-font-scale", val);
-      }
-    } catch {}
-  };
   const [showSyncModal, setShowSyncModal] = useState<boolean>(false);
 
   // Active session context
@@ -278,11 +261,38 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           onSelect: () => router.push("/simulator"),
         },
         {
-          id: "action-theme",
+          id: "action-book-preset",
           category: "Preferences",
-          title: `Switch Theme to ${resolvedTheme === "dark" ? "Light" : "Dark"} Mode`,
-          subtitle: "Toggle visual contrast",
-          onSelect: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
+          title: "Apply Classic Book Preset (Sepia + Book Serif)",
+          subtitle: "Warm parchment paper with Literata serif & relaxed spacing",
+          onSelect: () => {
+            setTheme("sepia");
+            applyBookTypography();
+          },
+        },
+        {
+          id: "action-theme-sepia",
+          category: "Preferences",
+          title: "Switch to Sepia Book Mode",
+          subtitle: "Warm cream paper contrast for long study sessions",
+          onSelect: () => setTheme("sepia"),
+        },
+        {
+          id: "action-theme-next",
+          category: "Preferences",
+          title: `Switch Theme to ${
+            resolvedTheme === "light"
+              ? "Sepia"
+              : resolvedTheme === "sepia"
+              ? "Sage"
+              : resolvedTheme === "sage"
+              ? "Dark"
+              : resolvedTheme === "dark"
+              ? "OLED Black"
+              : "Light"
+          } Mode`,
+          subtitle: "Cycle Light · Sepia · Sage · Dark · OLED",
+          onSelect: toggleTheme,
         },
       ];
     }
@@ -294,6 +304,69 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       subtitle: string;
       onSelect: () => void;
     }> = [];
+
+    // Search Appearance / Reader Preferences
+    const prefActions = [
+      {
+        id: "pref-book-preset",
+        keywords: "sepia book preset serif literata reader paper ebook",
+        title: "Apply Classic Book Preset (Sepia + Book Serif)",
+        subtitle: "Warm parchment paper with Literata serif & relaxed spacing",
+        onSelect: () => {
+          setTheme("sepia");
+          applyBookTypography();
+        },
+      },
+      {
+        id: "pref-theme-sepia",
+        keywords: "sepia book paper theme color cream warm",
+        title: "Switch to Sepia Book Mode",
+        subtitle: "Warm archival paper palette",
+        onSelect: () => setTheme("sepia"),
+      },
+      {
+        id: "pref-theme-sage",
+        keywords: "sage green eye care paper theme color",
+        title: "Switch to Eye-Care Sage Mode",
+        subtitle: "Soft botanical green paper for reduced glare",
+        onSelect: () => setTheme("sage"),
+      },
+      {
+        id: "pref-theme-dark",
+        keywords: "dark night obsidian theme color",
+        title: "Switch to Dark Mode",
+        subtitle: "Calm obsidian contrast",
+        onSelect: () => setTheme("dark"),
+      },
+      {
+        id: "pref-theme-amoled",
+        keywords: "amoled oled true black night theme color",
+        title: "Switch to OLED True Black Mode",
+        subtitle: "Pure #000000 contrast for OLED screens",
+        onSelect: () => setTheme("amoled"),
+      },
+      {
+        id: "pref-theme-light",
+        keywords: "light bright day white theme color",
+        title: "Switch to Light Mode",
+        subtitle: "Crisp daylight contrast",
+        onSelect: () => setTheme("light"),
+      },
+    ];
+    prefActions.forEach((pa) => {
+      if (
+        pa.keywords.includes(q) ||
+        pa.title.toLowerCase().includes(q)
+      ) {
+        results.push({
+          id: pa.id,
+          category: "Preferences",
+          title: pa.title,
+          subtitle: pa.subtitle,
+          onSelect: pa.onSelect,
+        });
+      }
+    });
 
     // Search sessions
     allSessions.forEach((s) => {
@@ -409,7 +482,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     });
 
     return results.slice(0, 10);
-  }, [paletteQuery, allSessions, router, setTheme, resolvedTheme]);
+  }, [paletteQuery, allSessions, router, setTheme, toggleTheme, applyBookTypography, resolvedTheme, highlights, scratchpadNotes]);
 
   useEffect(() => {
     setSelectedPaletteIndex(0);
@@ -788,27 +861,39 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={cycleFontScale}
-                className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                aria-label="Adjust reading font size"
-              >
-                <Type className="h-3.5 w-3.5 text-primary" />
-                <span className="font-semibold text-[11px]">
-                  {fontScale === "sm" ? "1x" : fontScale === "md" ? "1.1x" : "1.2x"}
+              {readingRemainingLabel && (
+                <span className="hidden sm:inline-flex items-center rounded-lg border border-border bg-card px-2 py-1 font-mono text-[11px] text-muted-foreground">
+                  {readingRemainingLabel}
                 </span>
-              </button>
+              )}
+              <ReaderSettingsPopover compact />
               <button
                 type="button"
-                onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                onClick={toggleTheme}
                 className="rounded-lg border border-border bg-card p-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                aria-label="Toggle color theme"
+                title={
+                  resolvedTheme === "light"
+                    ? "Light Mode — click for Sepia Book Mode"
+                    : resolvedTheme === "sepia"
+                    ? "Sepia Book Mode — click for Eye-Care Sage"
+                    : resolvedTheme === "sage"
+                    ? "Eye-Care Sage — click for Dark Mode"
+                    : resolvedTheme === "dark"
+                    ? "Dark Mode — click for OLED True Black"
+                    : "OLED True Black — click for Light Mode"
+                }
+                aria-label="Cycle color theme (Light, Sepia, Sage, Dark, OLED)"
               >
-                {resolvedTheme === "dark" ? (
-                  <Sun className="h-3.5 w-3.5 text-foreground" />
-                ) : (
+                {resolvedTheme === "amoled" ? (
+                  <Contrast className="h-3.5 w-3.5 text-primary" />
+                ) : resolvedTheme === "dark" ? (
                   <Moon className="h-3.5 w-3.5 text-foreground" />
+                ) : resolvedTheme === "sepia" ? (
+                  <BookOpen className="h-3.5 w-3.5 text-primary" />
+                ) : resolvedTheme === "sage" ? (
+                  <Leaf className="h-3.5 w-3.5 text-primary" />
+                ) : (
+                  <Sun className="h-3.5 w-3.5 text-foreground" />
                 )}
               </button>
             </div>
@@ -937,19 +1022,15 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               )}
             </button>
 
-            {/* Reader Text Scale Toggle */}
-            <button
-              type="button"
-              onClick={cycleFontScale}
-              className="flex items-center gap-1 rounded-xl border border-border bg-card px-2.5 py-1.5 text-xs font-mono text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
-              title={`Reading text size: ${fontScale === "sm" ? "Standard (16px)" : fontScale === "md" ? "Medium (17.5px)" : "Large (19px)"}. Tap to enlarge.`}
-              aria-label="Adjust reading font size"
-            >
-              <Type className="h-3.5 w-3.5 text-primary" />
-              <span className="font-semibold text-[11px]">
-                {fontScale === "sm" ? "1x" : fontScale === "md" ? "1.1x" : "1.2x"}
+            {/* Live Time Remaining Pill on Article Pages */}
+            {isArticlePage && readingRemainingLabel && (
+              <span className="hidden xl:inline-flex items-center rounded-xl border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] text-muted-foreground">
+                {readingRemainingLabel}
               </span>
-            </button>
+            )}
+
+            {/* Reader Appearance & Typography Popover */}
+            <ReaderSettingsPopover />
 
             {/* Focus Mode Quick Toggle on Article Pages */}
             {isArticlePage && (
@@ -965,18 +1046,34 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               </button>
             )}
 
-            {/* Theme Toggle Button */}
+            {/* Theme Quick Cycle Button (Light -> Sepia -> Sage -> Dark -> OLED) */}
             <button
               type="button"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+              onClick={toggleTheme}
               className="rounded-xl border border-border bg-card p-2 text-muted-foreground hover:border-primary/40 hover:text-foreground transition-colors cursor-pointer"
-              title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
-              aria-label="Toggle color theme"
+              title={
+                resolvedTheme === "light"
+                  ? "Light Mode — click for Sepia Book Mode"
+                  : resolvedTheme === "sepia"
+                  ? "Sepia Book Mode — click for Eye-Care Sage"
+                  : resolvedTheme === "sage"
+                  ? "Eye-Care Sage — click for Dark Mode"
+                  : resolvedTheme === "dark"
+                  ? "Dark Mode — click for OLED True Black"
+                  : "OLED True Black — click for Light Mode"
+              }
+              aria-label="Cycle color theme (Light, Sepia, Sage, Dark, OLED)"
             >
-              {resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4 text-foreground" />
-              ) : (
+              {resolvedTheme === "amoled" ? (
+                <Contrast className="h-4 w-4 text-primary" />
+              ) : resolvedTheme === "dark" ? (
                 <Moon className="h-4 w-4 text-foreground" />
+              ) : resolvedTheme === "sepia" ? (
+                <BookOpen className="h-4 w-4 text-primary" />
+              ) : resolvedTheme === "sage" ? (
+                <Leaf className="h-4 w-4 text-primary" />
+              ) : (
+                <Sun className="h-4 w-4 text-foreground" />
               )}
             </button>
           </div>

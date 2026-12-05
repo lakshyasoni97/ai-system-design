@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -54,12 +57,55 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.lakshya.aisysdesign.data.ThemeMode
+import kotlin.math.ceil
+
+data class ReaderTypographyConfig(
+  val fontFamily: FontFamily = FontFamily.SansSerif,
+  val fontWeight: FontWeight = FontWeight.Normal,
+  val lineHeightMultiplier: Float = 1.64f,
+  val textAlign: TextAlign = TextAlign.Start,
+  val bionicReading: Boolean = false,
+  val themeMode: ThemeMode = ThemeMode.SYSTEM,
+)
+
+val LocalReaderTypography = compositionLocalOf { ReaderTypographyConfig() }
 
 data class ClozeState(
   val isRecallMode: Boolean = false,
   val revealedIds: Set<String> = emptySet(),
   val onToggleCloze: (String) -> Unit = {},
 )
+
+private val BIONIC_WORD_REGEX = Regex("[A-Za-z]{3,}")
+
+private fun AnnotatedString.Builder.appendPlainWithBionic(
+  text: String,
+  bionicEnabled: Boolean,
+) {
+  if (!bionicEnabled || text.isEmpty()) {
+    append(text)
+    return
+  }
+  var lastIdx = 0
+  for (match in BIONIC_WORD_REGEX.findAll(text)) {
+    val start = match.range.first
+    val endExclusive = match.range.last + 1
+    if (start > lastIdx) {
+      append(text.substring(lastIdx, start))
+    }
+    val word = match.value
+    val splitAt = ceil(word.length * 0.42).toInt().coerceIn(1, word.length)
+    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+      append(word.substring(0, splitAt))
+    }
+    append(word.substring(splitAt))
+    lastIdx = endExclusive
+  }
+  if (lastIdx < text.length) {
+    append(text.substring(lastIdx))
+  }
+}
 
 @Composable
 fun renderInlineMarkdown(
@@ -68,31 +114,44 @@ fun renderInlineMarkdown(
   codeFg: Color = MaterialTheme.colorScheme.primary,
   clozeState: ClozeState = ClozeState(),
   idPrefix: String = "",
+  allowBionic: Boolean = true,
 ): AnnotatedString {
   val hiddenBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
   val hiddenFg = MaterialTheme.colorScheme.onPrimaryContainer
   val revealedBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+  val bionicEnabled = allowBionic && LocalReaderTypography.current.bionicReading
 
   return buildAnnotatedString {
     var idx = 0
     var codeIndex = 0
+    val plainBuf = StringBuilder()
+
+    fun flushPlain() {
+      if (plainBuf.isNotEmpty()) {
+        appendPlainWithBionic(plainBuf.toString(), bionicEnabled)
+        plainBuf.clear()
+      }
+    }
+
     while (idx < raw.length) {
       when {
         raw.startsWith("**", idx) -> {
           val end = raw.indexOf("**", idx + 2)
           if (end != -1) {
+            flushPlain()
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
               append(raw.substring(idx + 2, end))
             }
             idx = end + 2
           } else {
-            append("**")
+            plainBuf.append("**")
             idx += 2
           }
         }
         raw[idx] == '`' -> {
           val end = raw.indexOf('`', idx + 1)
           if (end != -1) {
+            flushPlain()
             val codeText = raw.substring(idx + 1, end)
             val clozeId = "$idPrefix:${codeIndex++}:${codeText.hashCode()}"
             if (!clozeState.isRecallMode) {
@@ -138,19 +197,20 @@ fun renderInlineMarkdown(
             }
             idx = end + 1
           } else {
-            append('`')
+            plainBuf.append('`')
             idx++
           }
         }
         raw[idx] == '*' -> {
           val end = raw.indexOf('*', idx + 1)
           if (end != -1 && end > idx + 1) {
+            flushPlain()
             withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
               append(raw.substring(idx + 1, end))
             }
             idx = end + 1
           } else {
-            append('*')
+            plainBuf.append('*')
             idx++
           }
         }
@@ -159,22 +219,24 @@ fun renderInlineMarkdown(
           val openParen = if (closeBracket != -1 && closeBracket + 1 < raw.length && raw[closeBracket + 1] == '(') closeBracket + 1 else -1
           val closeParen = if (openParen != -1) raw.indexOf(')', openParen + 1) else -1
           if (closeParen != -1) {
+            flushPlain()
             val label = raw.substring(idx + 1, closeBracket)
             withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)) {
               append(label)
             }
             idx = closeParen + 1
           } else {
-            append('[')
+            plainBuf.append('[')
             idx++
           }
         }
         else -> {
-          append(raw[idx])
+          plainBuf.append(raw[idx])
           idx++
         }
       }
     }
+    flushPlain()
   }
 }
 
@@ -186,6 +248,8 @@ fun MarkdownBlockView(
   clozeState: ClozeState = ClozeState(),
   onLongPressQuote: ((String) -> Unit)? = null,
 ) {
+  val readerTypo = LocalReaderTypography.current
+
   when (block) {
     is MarkdownBlock.Heading -> {
       val style =
@@ -196,8 +260,8 @@ fun MarkdownBlockView(
         }
       val topPad = if (block.level <= 2) 14.dp else 8.dp
       Text(
-        text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "h-${block.text.hashCode()}"),
-        style = style,
+        text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "h-${block.text.hashCode()}", allowBionic = false),
+        style = style.copy(fontFamily = readerTypo.fontFamily),
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(top = topPad, bottom = 4.dp),
       )
@@ -227,8 +291,11 @@ fun MarkdownBlockView(
           Text(
             text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "p-${block.text.hashCode()}"),
             style = MaterialTheme.typography.bodyMedium.copy(
+              fontFamily = readerTypo.fontFamily,
+              fontWeight = readerTypo.fontWeight,
               fontSize = bodyFontSize * 0.92f,
-              lineHeight = bodyFontSize * 1.45f,
+              lineHeight = bodyFontSize * (readerTypo.lineHeightMultiplier * 0.92f),
+              textAlign = readerTypo.textAlign,
             ),
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
@@ -238,8 +305,11 @@ fun MarkdownBlockView(
         Text(
           text = renderInlineMarkdown(block.text, clozeState = clozeState, idPrefix = "p-${block.text.hashCode()}"),
           style = MaterialTheme.typography.bodyLarge.copy(
+            fontFamily = readerTypo.fontFamily,
+            fontWeight = readerTypo.fontWeight,
             fontSize = bodyFontSize,
-            lineHeight = bodyFontSize * 1.55f,
+            lineHeight = bodyFontSize * readerTypo.lineHeightMultiplier,
+            textAlign = readerTypo.textAlign,
           ),
           color = MaterialTheme.colorScheme.onSurface,
           modifier = mod,
@@ -274,8 +344,10 @@ fun MarkdownBlockView(
               Text(
                 text = renderInlineMarkdown(line, clozeState = clozeState, idPrefix = "bq-${line.hashCode()}-$idx"),
                 style = MaterialTheme.typography.bodyMedium.copy(
+                  fontFamily = readerTypo.fontFamily,
+                  fontWeight = readerTypo.fontWeight,
                   fontSize = bodyFontSize * 0.94f,
-                  lineHeight = bodyFontSize * 1.45f,
+                  lineHeight = bodyFontSize * (readerTypo.lineHeightMultiplier * 0.92f),
                 ),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
               )
@@ -314,8 +386,11 @@ fun MarkdownBlockView(
             Text(
               text = renderInlineMarkdown(item, clozeState = clozeState, idPrefix = "bl-${item.hashCode()}-$idx"),
               style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = readerTypo.fontFamily,
+                fontWeight = readerTypo.fontWeight,
                 fontSize = bodyFontSize,
-                lineHeight = bodyFontSize * 1.5f,
+                lineHeight = bodyFontSize * readerTypo.lineHeightMultiplier,
+                textAlign = readerTypo.textAlign,
               ),
               color = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.weight(1f),
@@ -353,8 +428,11 @@ fun MarkdownBlockView(
             Text(
               text = renderInlineMarkdown(item, clozeState = clozeState, idPrefix = "ol-${item.hashCode()}-$idx"),
               style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = readerTypo.fontFamily,
+                fontWeight = readerTypo.fontWeight,
                 fontSize = bodyFontSize,
-                lineHeight = bodyFontSize * 1.5f,
+                lineHeight = bodyFontSize * readerTypo.lineHeightMultiplier,
+                textAlign = readerTypo.textAlign,
               ),
               color = MaterialTheme.colorScheme.onSurface,
               modifier = Modifier.weight(1f),
@@ -529,10 +607,16 @@ fun MermaidViewerDialog(
   code: String,
   onDismiss: () -> Unit,
 ) {
-  val isDark = isSystemInDarkTheme()
-  val bgHex = if (isDark) "#141310" else "#FAF8F3"
-  val fgHex = if (isDark) "#EAE5DC" else "#1D1C18"
-  val themeName = if (isDark) "dark" else "neutral"
+  val typoMode = LocalReaderTypography.current.themeMode
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f || isSystemInDarkTheme()
+  val (bgHex, fgHex, themeName) = when (typoMode) {
+    ThemeMode.SEPIA -> Triple("#FAF5EB", "#36281C", "base")
+    ThemeMode.SAGE -> Triple("#F5F9F4", "#1E2E24", "base")
+    ThemeMode.AMOLED -> Triple("#000000", "#EAE8E3", "dark")
+    ThemeMode.DARK -> Triple("#141310", "#EAE5DC", "dark")
+    ThemeMode.LIGHT -> Triple("#FAF8F3", "#1D1C18", "neutral")
+    ThemeMode.SYSTEM -> if (isDark) Triple("#141310", "#EAE5DC", "dark") else Triple("#FAF8F3", "#1D1C18", "neutral")
+  }
   val escapedCode = remember(code) {
     code.replace("&", "&amp;")
       .replace("<", "&lt;")

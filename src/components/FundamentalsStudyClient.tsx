@@ -159,12 +159,12 @@ export default function FundamentalsStudyClient({
         <div className="mx-auto max-w-6xl lg:flex lg:items-start lg:gap-10">
           <div className="hidden lg:block w-60 shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="max-w-[68ch] mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="reader-measure mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-mono text-xs text-muted-foreground">
                   Module 0 · Topic {topic.number}
                 </div>
-                <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                <h1 className="reader-heading mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
                   {topic.title}
                 </h1>
               </div>
@@ -249,7 +249,7 @@ export default function FundamentalsStudyClient({
               </button>
             </div>
           </div>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="reader-heading mt-4 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
             {topic.title}
           </h1>
         </div>

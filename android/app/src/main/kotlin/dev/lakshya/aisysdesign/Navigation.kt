@@ -233,6 +233,7 @@ fun MainNavigation(vm: AppViewModel) {
               flashcardCount = flashcardCount,
               initialScrollIndex = initialScroll,
               ttsState = ttsState,
+              userPrefs = userPrefs,
               isRefreshingContent = contentSyncUi.isSyncing,
               onRefreshArticle = {
                 vm.refreshSingleArticle(key.itemType, key.itemId) { ok ->
@@ -244,6 +245,18 @@ fun MainNavigation(vm: AppViewModel) {
                 }
               },
               onSaveScrollIndex = { idx -> vm.saveArticleScroll(key.itemId, idx) },
+              onSetThemeMode = vm::setThemeMode,
+              onSetReaderFont = vm::setReaderFont,
+              onSetFontSizeSp = vm::setFontSizeSp,
+              onSetLineSpacing = vm::setLineSpacing,
+              onSetTextAlign = vm::setTextAlign,
+              onSetFontWeight = vm::setFontWeight,
+              onSetWarmthLevel = vm::setWarmthLevel,
+              onSetDimmerLevel = vm::setDimmerLevel,
+              onSetBionicReading = vm::setBionicReading,
+              onSetKeepScreenOn = vm::setKeepScreenOn,
+              onApplyBookLook = vm::applyBookLookPreset,
+              onResetTypography = vm::resetReaderTypography,
               onBack = {
                 vm.stopSpeaking()
                 backStack.removeLastOrNull()
@@ -373,6 +386,8 @@ fun MainNavigation(vm: AppViewModel) {
       prefs = userPrefs,
       onSetThemeMode = vm::setThemeMode,
       onSetDynamicColor = vm::setDynamicColor,
+      onApplyBookLook = vm::applyBookLookPreset,
+      onResetTypography = vm::resetReaderTypography,
       onUpdateReminder = vm::updateReminder,
       onSendTestNotification = vm::sendTestNotification,
       onExportJson = vm::exportProgressJson,

@@ -1,7 +1,11 @@
 package dev.lakshya.aisysdesign.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -81,15 +86,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.ParsedArticle
+import dev.lakshya.aisysdesign.data.ReaderFontFamily
+import dev.lakshya.aisysdesign.data.ReaderFontWeight
+import dev.lakshya.aisysdesign.data.ReaderLineSpacing
+import dev.lakshya.aisysdesign.data.ReaderTextAlign
 import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
 import dev.lakshya.aisysdesign.data.StudyTabId
+import dev.lakshya.aisysdesign.data.ThemeMode
 import dev.lakshya.aisysdesign.data.TtsUiState
+import dev.lakshya.aisysdesign.data.UserPrefs
 import dev.lakshya.aisysdesign.data.model.QuizAttempt
 import dev.lakshya.aisysdesign.data.model.QuizQuestion
 import dev.lakshya.aisysdesign.data.model.StudyResource
@@ -101,8 +113,11 @@ import dev.lakshya.aisysdesign.ui.components.ExplainInLayersCard
 import dev.lakshya.aisysdesign.ui.components.InlineFastTrackQuizCard
 import dev.lakshya.aisysdesign.ui.components.InterviewQAGroupCard
 import dev.lakshya.aisysdesign.ui.components.JargonTableCard
+import dev.lakshya.aisysdesign.ui.components.LocalReaderTypography
 import dev.lakshya.aisysdesign.ui.components.MarkdownBlockView
 import dev.lakshya.aisysdesign.ui.components.RapidFireCard
+import dev.lakshya.aisysdesign.ui.components.ReaderAppearanceSheet
+import dev.lakshya.aisysdesign.ui.components.ReaderTypographyConfig
 import dev.lakshya.aisysdesign.ui.components.RecapCard
 import dev.lakshya.aisysdesign.ui.components.SocraticLadderCard
 import dev.lakshya.aisysdesign.ui.components.TactilePillButton
@@ -112,6 +127,13 @@ import dev.lakshya.aisysdesign.ui.components.TonalIconPill
 import dev.lakshya.aisysdesign.ui.components.parseMarkdownBlocks
 import dev.lakshya.aisysdesign.ui.components.rememberTierColors
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
+}
 
 private sealed interface ReaderRow {
   data class Intro(val markdown: String) : ReaderRow
@@ -138,9 +160,22 @@ fun ReaderScreen(
   flashcardCount: Int = 0,
   initialScrollIndex: Int,
   ttsState: TtsUiState,
+  userPrefs: UserPrefs = UserPrefs(),
   isRefreshingContent: Boolean,
   onRefreshArticle: () -> Unit,
   onSaveScrollIndex: (Int) -> Unit,
+  onSetThemeMode: (ThemeMode) -> Unit = {},
+  onSetReaderFont: (ReaderFontFamily) -> Unit = {},
+  onSetFontSizeSp: (Int) -> Unit = {},
+  onSetLineSpacing: (ReaderLineSpacing) -> Unit = {},
+  onSetTextAlign: (ReaderTextAlign) -> Unit = {},
+  onSetFontWeight: (ReaderFontWeight) -> Unit = {},
+  onSetWarmthLevel: (Float) -> Unit = {},
+  onSetDimmerLevel: (Float) -> Unit = {},
+  onSetBionicReading: (Boolean) -> Unit = {},
+  onSetKeepScreenOn: (Boolean) -> Unit = {},
+  onApplyBookLook: () -> Unit = {},
+  onResetTypography: () -> Unit = {},
   onBack: () -> Unit,
   onToggleCompleted: () -> Unit,
   onSaveScratchpad: (String) -> Unit,
@@ -213,10 +248,39 @@ fun ReaderScreen(
     }
   }
 
-  var fontScaleIdx by remember { mutableIntStateOf(0) }
-  val bodyFontSize = listOf(16.sp, 18.sp, 20.sp)[fontScaleIdx]
-  val fontScaleLabel = listOf("S", "M", "L")[fontScaleIdx]
+  val bodyFontSize = userPrefs.fontSizeSp.sp
+  val readerTypoConfig = remember(userPrefs) {
+    ReaderTypographyConfig(
+      fontFamily = when (userPrefs.readerFont) {
+        ReaderFontFamily.SANS -> FontFamily.SansSerif
+        ReaderFontFamily.SERIF -> FontFamily.Serif
+        ReaderFontFamily.MONO -> FontFamily.Monospace
+      },
+      fontWeight = when (userPrefs.fontWeight) {
+        ReaderFontWeight.REGULAR -> FontWeight.Normal
+        ReaderFontWeight.MEDIUM -> FontWeight.Medium
+      },
+      lineHeightMultiplier = userPrefs.lineSpacing.multiplier,
+      textAlign = when (userPrefs.textAlign) {
+        ReaderTextAlign.LEFT -> TextAlign.Start
+        ReaderTextAlign.JUSTIFY -> TextAlign.Justify
+      },
+      bionicReading = userPrefs.bionicReading,
+      themeMode = userPrefs.themeMode,
+    )
+  }
 
+  DisposableEffect(userPrefs.keepScreenOn, context) {
+    val window = context.findActivity()?.window
+    if (userPrefs.keepScreenOn) {
+      window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    onDispose {
+      window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+  }
+
+  var showAppearanceSheet by remember { mutableStateOf(false) }
   var showNotesSheet by remember { mutableStateOf(false) }
   var showTocSheet by remember { mutableStateOf(false) }
   var showResourcesSheet by remember { mutableStateOf(false) }
@@ -236,6 +300,15 @@ fun ReaderScreen(
     }
   }
 
+  val activeTierMinutes = remember(parsedArticle, selectedTab) {
+    if (selectedTab == StudyTabId.ALL) parsedArticle.totalMinutes
+    else parsedArticle.tierMinutes[selectedTab] ?: parsedArticle.totalMinutes
+  }
+  val remainingMinutes = remember(activeTierMinutes, readProgress) {
+    if (readProgress >= 0.98f) 0
+    else (activeTierMinutes * (1f - readProgress)).roundToInt().coerceAtLeast(1)
+  }
+
   fun jumpToSection(secId: String, tab: StudyTabId) {
     showTocSheet = false
     selectedTab = tab
@@ -245,6 +318,7 @@ fun ReaderScreen(
     }
   }
 
+  CompositionLocalProvider(LocalReaderTypography provides readerTypoConfig) {
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
     topBar = {
@@ -302,12 +376,6 @@ fun ReaderScreen(
                 onToggleSpeak(itemId, textToRead)
               },
             )
-            TonalIconPill(
-              icon = Icons.Rounded.FormatSize,
-              label = fontScaleLabel,
-              contentDescription = "Cycle font size",
-              onClick = { fontScaleIdx = (fontScaleIdx + 1) % 3 },
-            )
           } else {
             TonalIconPill(
               icon = Icons.Rounded.ContentCopy,
@@ -321,6 +389,12 @@ fun ReaderScreen(
               onClick = { showTocSheet = true },
             )
           }
+          TonalIconPill(
+            icon = Icons.Rounded.FormatSize,
+            label = "Aa",
+            contentDescription = "Reader appearance",
+            onClick = { showAppearanceSheet = true },
+          )
           TonalIconPill(
             icon = if (isFocusMode) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
             contentDescription = if (isFocusMode) "Exit focus mode" else "Enter focus mode",
@@ -342,6 +416,7 @@ fun ReaderScreen(
           ProportionalReadingPathBar(
             parsed = parsedArticle,
             selectedTab = selectedTab,
+            remainingMinutes = remainingMinutes,
             onSelectTab = { selectedTab = it },
           )
         }
@@ -1184,12 +1259,33 @@ fun ReaderScreen(
       }
     }
   }
+
+  if (showAppearanceSheet) {
+    ReaderAppearanceSheet(
+      prefs = userPrefs,
+      onSetThemeMode = onSetThemeMode,
+      onSetReaderFont = onSetReaderFont,
+      onSetFontSizeSp = onSetFontSizeSp,
+      onSetLineSpacing = onSetLineSpacing,
+      onSetTextAlign = onSetTextAlign,
+      onSetFontWeight = onSetFontWeight,
+      onSetWarmthLevel = onSetWarmthLevel,
+      onSetDimmerLevel = onSetDimmerLevel,
+      onSetBionicReading = onSetBionicReading,
+      onSetKeepScreenOn = onSetKeepScreenOn,
+      onApplyBookLook = onApplyBookLook,
+      onResetTypography = onResetTypography,
+      onDismiss = { showAppearanceSheet = false },
+    )
+  }
+  } // end CompositionLocalProvider
 }
 
 @Composable
 private fun ProportionalReadingPathBar(
   parsed: ParsedArticle,
   selectedTab: StudyTabId,
+  remainingMinutes: Int? = null,
   onSelectTab: (StudyTabId) -> Unit,
 ) {
   val tabs = parsed.availableTabs
@@ -1206,8 +1302,13 @@ private fun ProportionalReadingPathBar(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
+      val etaSuffix = when (remainingMinutes) {
+        null -> ""
+        0 -> " · Done"
+        else -> " · ~${remainingMinutes}m left"
+      }
       Text(
-        text = "Reading Path · ~${parsed.totalMinutes} min",
+        text = "Reading Path · ~${parsed.totalMinutes} min$etaSuffix",
         fontFamily = FontFamily.Monospace,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

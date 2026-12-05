@@ -77,14 +77,32 @@ export default function MermaidDiagram({ chart, title }: MermaidDiagramProps) {
           const mermaidModule = await import("mermaid");
           const mermaid = mermaidModule.default;
           const isDark = resolvedTheme === "dark";
+          const isAmoled = resolvedTheme === "amoled";
+          const isSepia = resolvedTheme === "sepia";
+          const isSage = resolvedTheme === "sage";
 
           mermaid.initialize({
             startOnLoad: false,
             suppressErrorRendering: true,
-            theme: isDark ? "dark" : "base",
+            theme: isDark || isAmoled ? "dark" : "base",
             securityLevel: "loose",
             fontFamily: "JetBrains Mono, IBM Plex Sans, monospace",
-            themeVariables: isDark
+            themeVariables: isAmoled
+              ? {
+                  darkMode: true,
+                  background: "#000000",
+                  primaryColor: "#0e0e12",
+                  primaryTextColor: "#f4f4f5",
+                  primaryBorderColor: "#10b981",
+                  lineColor: "#818cf8",
+                  secondaryColor: "#141428",
+                  tertiaryColor: "#000000",
+                  clusterBkg: "#050507",
+                  clusterBorder: "#27272a",
+                  edgeLabelBackground: "#0e0e12",
+                  textColor: "#e4e4e7",
+                }
+              : isDark
               ? {
                   darkMode: true,
                   background: "#09090b",
@@ -98,6 +116,36 @@ export default function MermaidDiagram({ chart, title }: MermaidDiagramProps) {
                   clusterBorder: "#27272a",
                   edgeLabelBackground: "#18181b",
                   textColor: "#e4e4e7",
+                }
+              : isSepia
+              ? {
+                  darkMode: false,
+                  background: "#faf5eb",
+                  primaryColor: "#f4ede0",
+                  primaryTextColor: "#36281c",
+                  primaryBorderColor: "#92441b",
+                  lineColor: "#7c5a3a",
+                  secondaryColor: "#eae0cf",
+                  tertiaryColor: "#f0e7d6",
+                  clusterBkg: "#f4ede0",
+                  clusterBorder: "#d6cab5",
+                  edgeLabelBackground: "#faf5eb",
+                  textColor: "#36281c",
+                }
+              : isSage
+              ? {
+                  darkMode: false,
+                  background: "#f5f9f4",
+                  primaryColor: "#edf3ec",
+                  primaryTextColor: "#1e2e24",
+                  primaryBorderColor: "#2c6c4a",
+                  lineColor: "#3a666e",
+                  secondaryColor: "#d6e4d3",
+                  tertiaryColor: "#e2ece0",
+                  clusterBkg: "#edf3ec",
+                  clusterBorder: "#b4c7b3",
+                  edgeLabelBackground: "#f5f9f4",
+                  textColor: "#1e2e24",
                 }
               : {
                   darkMode: false,
@@ -358,9 +406,16 @@ export default function MermaidDiagram({ chart, title }: MermaidDiagramProps) {
             isExpanded ? "flex-1 flex items-center justify-center" : "min-h-[260px]"
           } ${isDragging ? "cursor-grabbing" : "cursor-grab"}`}
           style={{
-            backgroundImage: resolvedTheme === "dark"
-              ? "radial-gradient(#27272a 1px, transparent 1px)"
-              : "radial-gradient(#cbd5e1 1px, transparent 1px)",
+            backgroundImage:
+              resolvedTheme === "amoled"
+                ? "radial-gradient(#1f1f24 1px, transparent 1px)"
+                : resolvedTheme === "dark"
+                ? "radial-gradient(#27272a 1px, transparent 1px)"
+                : resolvedTheme === "sepia"
+                ? "radial-gradient(#d6cab5 1px, transparent 1px)"
+                : resolvedTheme === "sage"
+                ? "radial-gradient(#b4c7b3 1px, transparent 1px)"
+                : "radial-gradient(#cbd5e1 1px, transparent 1px)",
             backgroundSize: "16px 16px",
           }}
         >

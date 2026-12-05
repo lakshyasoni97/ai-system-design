@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowRight, ChevronRight, List, X } from "lucide-react";
+import { ArrowRight, ChevronRight, List, RotateCcw, X } from "lucide-react";
 import MermaidDiagram from "./MermaidDiagram";
 import TradeoffTable from "./TradeoffTable";
 import HighlightableArticle from "./HighlightableArticle";
@@ -12,6 +12,7 @@ import ReadingPathBar from "./ReadingPathBar";
 import ArticleCalculatorBlock from "./ArticleCalculators";
 import GlossaryTerm from "./GlossaryTerm";
 import { useFocusMode } from "./FocusModeContext";
+import { useReaderPreferences } from "./ReaderPreferencesContext";
 import {
   ActiveRecallProvider,
   ClozeCodePill,
@@ -171,6 +172,66 @@ function annotateGlossaryNodes(
   return node;
 }
 
+const SCROLL_POS_STORAGE_KEY = "antigravity_scroll_positions_v1";
+
+interface SavedScrollEntry {
+  y: number;
+  pct: number;
+  tab?: StudyTabId;
+}
+
+function applyBionicText(text: string, keyPrefix: string): React.ReactNode {
+  if (!text) return text;
+  const parts = text.split(/([A-Za-z]{3,})/g);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1 && /^[A-Za-z]{3,}$/.test(part)) {
+      const splitAt = Math.ceil(part.length * 0.42);
+      return (
+        <React.Fragment key={`${keyPrefix}-b-${idx}`}>
+          <b className="bionic-stem">{part.slice(0, splitAt)}</b>
+          {part.slice(splitAt)}
+        </React.Fragment>
+      );
+    }
+    return part;
+  });
+}
+
+function applyBionicNodes(
+  node: React.ReactNode,
+  keyPrefix = "bio"
+): React.ReactNode {
+  if (typeof node === "string") {
+    return applyBionicText(node, keyPrefix);
+  }
+  if (Array.isArray(node)) {
+    return node.map((child, idx) =>
+      applyBionicNodes(child, `${keyPrefix}-${idx}`)
+    );
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    if (
+      node.type === GlossaryTerm ||
+      node.type === StrongInline ||
+      node.type === ClozeCodePill ||
+      node.type === "code" ||
+      node.type === "pre" ||
+      node.type === "strong" ||
+      node.type === "b"
+    ) {
+      return node;
+    }
+    if (node.props.children !== undefined) {
+      return React.cloneElement(node, {
+        ...node.props,
+        children: applyBionicNodes(node.props.children, `${keyPrefix}-el`),
+      });
+    }
+  }
+  return node;
+}
+
 export default function MarkdownArticle({
   content,
   diagramTitle = "Diagram",
@@ -189,7 +250,9 @@ export default function MarkdownArticle({
     () => buildGlossaryIndex(extractArticleJargon(parsed)),
     [parsed]
   );
-  const { isFocusMode, setActiveTier, setArticleTitle } = useFocusMode();
+  const { isFocusMode, setActiveTier, setArticleTitle, setActiveMinutes } =
+    useFocusMode();
+  const { bionicReading } = useReaderPreferences();
 
   const defaultTab: StudyTabId =
     parsed.availableTabs.length > 0 ? parsed.availableTabs[0] : "all";
@@ -197,25 +260,45 @@ export default function MarkdownArticle({
   const [activeTab, setActiveTab] = useState<StudyTabId>(defaultTab);
   const [activeSectionId, setActiveSectionId] = useState<string>("");
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
+  const [pendingRestoreY, setPendingRestoreY] = useState<number | null>(null);
+  const [resumeToastPct, setResumeToastPct] = useState<number | null>(null);
   const [mobileTocOpen, setMobileTocOpen] = useState<boolean>(false);
+  const isRestoringRef = useRef<boolean>(false);
 
-  // Sync active tier & title into FocusModeContext so sticky header progress bar matches tier color
+  // Sync active tier, title & active reading minutes into FocusModeContext
   useEffect(() => {
     setActiveTier(activeTab);
     if (articleTitle || sourceTitle) {
       setArticleTitle(articleTitle || sourceTitle);
     }
-  }, [activeTab, articleTitle, sourceTitle, setActiveTier, setArticleTitle]);
+    const mins =
+      activeTab === "all"
+        ? parsed.totalMinutes
+        : parsed.tierMinutes[activeTab] || parsed.totalMinutes;
+    setActiveMinutes(mins);
+  }, [
+    activeTab,
+    articleTitle,
+    sourceTitle,
+    parsed.totalMinutes,
+    parsed.tierMinutes,
+    setActiveTier,
+    setArticleTitle,
+    setActiveMinutes,
+  ]);
 
   useEffect(() => {
     return () => {
       setActiveTier(null);
       setArticleTitle("");
+      setActiveMinutes(0);
     };
-  }, [setActiveTier, setArticleTitle]);
+  }, [setActiveTier, setArticleTitle, setActiveMinutes]);
 
-  // Reset to first tab when navigating to a different article, respecting deep-links
+  // Reset to first tab when navigating to a different article, respecting deep-links or saved scroll position
   useEffect(() => {
+    setResumeToastPct(null);
+    setPendingRestoreY(null);
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (params.get("highlight")) {
@@ -234,9 +317,106 @@ export default function MarkdownArticle({
           return;
         }
       }
+
+      try {
+        const raw = localStorage.getItem(SCROLL_POS_STORAGE_KEY);
+        if (raw) {
+          const map = JSON.parse(raw) as Record<string, SavedScrollEntry>;
+          const saved = map[sourceId];
+          if (saved && saved.y > 220 && saved.pct < 96) {
+            isRestoringRef.current = true;
+            if (
+              saved.tab &&
+              (saved.tab === "all" || parsed.availableTabs.includes(saved.tab))
+            ) {
+              setActiveTab(saved.tab);
+            } else {
+              setActiveTab(defaultTab);
+            }
+            setPendingRestoreY(saved.y);
+            setResumeToastPct(Math.round(saved.pct));
+            return;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
     }
     setActiveTab(defaultTab);
-  }, [sourceId, defaultTab, parsed.sections]);
+  }, [sourceId, defaultTab, parsed.sections, parsed.availableTabs]);
+
+  // Execute deferred scroll restoration after tab & layout settle
+  useEffect(() => {
+    if (pendingRestoreY === null) return;
+    const t = setTimeout(() => {
+      window.scrollTo({ top: pendingRestoreY, behavior: "smooth" });
+      setPendingRestoreY(null);
+      setTimeout(() => {
+        isRestoringRef.current = false;
+      }, 450);
+    }, 120);
+    return () => clearTimeout(t);
+  }, [pendingRestoreY, activeTab]);
+
+  // Auto-dismiss resume toast after 5 seconds
+  useEffect(() => {
+    if (resumeToastPct === null) return;
+    const t = setTimeout(() => setResumeToastPct(null), 5000);
+    return () => clearTimeout(t);
+  }, [resumeToastPct]);
+
+  // Persist scroll progress per article (throttled ~500ms)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const savePosition = () => {
+      if (isRestoringRef.current) return;
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const article = document.querySelector("article");
+      let totalScroll =
+        document.documentElement.scrollHeight - window.innerHeight;
+      if (article) {
+        const rect = article.getBoundingClientRect();
+        const articleBottom = rect.bottom + scrollTop;
+        if (articleBottom - window.innerHeight > 0) {
+          totalScroll = articleBottom - window.innerHeight;
+        }
+      }
+      const pct =
+        totalScroll > 0
+          ? Math.min(100, Math.max(0, (scrollTop / totalScroll) * 100))
+          : 0;
+      try {
+        const raw = localStorage.getItem(SCROLL_POS_STORAGE_KEY);
+        const map: Record<string, SavedScrollEntry> = raw
+          ? JSON.parse(raw)
+          : {};
+        map[sourceId] = {
+          y: Math.round(scrollTop),
+          pct: Math.round(pct),
+          tab: activeTab,
+        };
+        localStorage.setItem(SCROLL_POS_STORAGE_KEY, JSON.stringify(map));
+      } catch {
+        // ignore
+      }
+    };
+
+    const onScroll = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        savePosition();
+      }, 500);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, [sourceId, activeTab]);
 
   // Smooth-scroll after tab switch if needed
   useEffect(() => {
@@ -329,7 +509,7 @@ export default function MarkdownArticle({
       h2: ({ children }) => (
         <h2
           id={slugifyHeading(getChildrenText(children))}
-          className="mt-8 mb-3 border-b border-border pb-2 text-lg sm:text-xl font-bold tracking-tight text-foreground scroll-mt-24"
+          className="reader-h2 reader-heading mt-8 mb-3 border-b border-border pb-2 font-bold tracking-tight text-foreground scroll-mt-24"
         >
           {children}
         </h2>
@@ -337,7 +517,7 @@ export default function MarkdownArticle({
       h3: ({ children }) => (
         <h3
           id={slugifyHeading(getChildrenText(children))}
-          className="mt-6 mb-2 text-base sm:text-[17px] font-semibold text-foreground scroll-mt-24"
+          className="reader-h3 reader-heading mt-6 mb-2 font-semibold text-foreground scroll-mt-24"
         >
           {children}
         </h3>
@@ -345,7 +525,7 @@ export default function MarkdownArticle({
       h4: ({ children }) => (
         <h4
           id={slugifyHeading(getChildrenText(children))}
-          className="mt-5 mb-1.5 text-[15px] font-semibold text-foreground scroll-mt-24"
+          className="reader-h4 reader-heading mt-5 mb-1.5 font-semibold text-foreground scroll-mt-24"
         >
           {children}
         </h4>
@@ -358,34 +538,41 @@ export default function MarkdownArticle({
           new Set<string>(),
           "p"
         );
+        const body = bionicReading ? applyBionicNodes(annotated, "p") : annotated;
         if (/^where\s+the\s+analogy\s+breaks:/i.test(plain)) {
           return (
-            <p className="my-2.5 max-w-[65ch] rounded-r-xl border-l-2 border-amber-500/70 bg-amber-500/[0.06] px-3.5 py-2 text-xs sm:text-sm leading-relaxed text-foreground/90">
-              {annotated}
+            <p className="reader-measure my-2.5 rounded-r-xl border-l-2 border-amber-500/70 bg-amber-500/[0.06] px-3.5 py-2 text-xs sm:text-sm leading-relaxed text-foreground/90 font-[var(--reader-font-family)]">
+              {body}
             </p>
           );
         }
         return (
-          <p className="my-3.5 max-w-[65ch] text-[15.5px] leading-[1.75] text-foreground/95">
-            {annotated}
+          <p className="reader-p text-foreground/95">
+            {body}
           </p>
         );
       },
       ul: ({ children }) => (
-        <ul className="my-3.5 max-w-[65ch] list-disc space-y-2 pl-5 sm:pl-6 text-[15.5px] leading-[1.75] text-foreground/95">
+        <ul className="reader-list list-disc space-y-2 pl-5 sm:pl-6 text-foreground/95">
           {children}
         </ul>
       ),
       ol: ({ children }) => (
-        <ol className="my-3.5 max-w-[65ch] list-decimal space-y-2 pl-5 sm:pl-6 text-[15.5px] leading-[1.75] text-foreground/95">
+        <ol className="reader-list list-decimal space-y-2 pl-5 sm:pl-6 text-foreground/95">
           {children}
         </ol>
       ),
-      li: ({ children }) => (
-        <li className="leading-[1.7]">
-          {annotateGlossaryNodes(children, glossaryIndex, new Set<string>(), "li")}
-        </li>
-      ),
+      li: ({ children }) => {
+        const annotated = annotateGlossaryNodes(
+          children,
+          glossaryIndex,
+          new Set<string>(),
+          "li"
+        );
+        return (
+          <li>{bionicReading ? applyBionicNodes(annotated, "li") : annotated}</li>
+        );
+      },
       strong: StrongInline,
       blockquote: ({ children }) => <RecallBlockquote>{children}</RecallBlockquote>,
       hr: () => <hr className="my-6 border-border" />,
@@ -455,7 +642,7 @@ export default function MarkdownArticle({
         );
       },
     }),
-    [diagramTitle, glossaryIndex, resolveInlineQuizzes]
+    [diagramTitle, glossaryIndex, resolveInlineQuizzes, bionicReading]
   );
 
   const renderMarkdown = useCallback(
@@ -603,7 +790,7 @@ export default function MarkdownArticle({
   const mainColumn = (
     <div
       className={`space-y-5 min-w-0 ${
-        isFocusMode ? "max-w-[68ch] mx-auto w-full" : ""
+        isFocusMode ? "reader-measure mx-auto w-full" : ""
       }`}
     >
       <ActiveRecallProvider>
@@ -641,7 +828,7 @@ export default function MarkdownArticle({
             href={href}
             refreshKey={activeTab}
           >
-            <article className="space-y-6">
+            <article className="reader-article space-y-6">
               {/* Welcome Summary Card */}
               {showIntro && (
                 <section
@@ -674,7 +861,7 @@ export default function MarkdownArticle({
                       <div className="mb-4 border-b border-border pb-3 flex flex-wrap items-center justify-between gap-2">
                         <h2
                           id={section.id}
-                          className="text-lg sm:text-xl font-bold tracking-tight text-foreground scroll-mt-24"
+                          className="reader-h2 reader-heading font-bold tracking-tight text-foreground scroll-mt-24"
                         >
                           {section.title}
                         </h2>
@@ -889,6 +1076,34 @@ export default function MarkdownArticle({
           <List className="h-3.5 w-3.5 text-primary" />
           <span>Headings</span>
         </button>
+      )}
+
+      {/* Auto-Resume Scroll Position Toast */}
+      {resumeToastPct !== null && (
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 rounded-full border border-border bg-popover/95 px-3.5 py-2 text-xs shadow-xl backdrop-blur-md">
+          <span className="font-mono font-medium text-foreground">
+            Resumed at {resumeToastPct}%
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setResumeToastPct(null);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 font-mono text-[11px] font-semibold text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Start from top</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setResumeToastPct(null)}
+            className="rounded-full p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
+            aria-label="Dismiss resume notification"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
 
       {/* Mobile Headings Drawer / Bottom Sheet */}

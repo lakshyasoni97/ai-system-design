@@ -11,6 +11,10 @@ import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.PortalCatalog
 import dev.lakshya.aisysdesign.data.PortalRepository
 import dev.lakshya.aisysdesign.data.ProgressRepository
+import dev.lakshya.aisysdesign.data.ReaderFontFamily
+import dev.lakshya.aisysdesign.data.ReaderFontWeight
+import dev.lakshya.aisysdesign.data.ReaderLineSpacing
+import dev.lakshya.aisysdesign.data.ReaderTextAlign
 import dev.lakshya.aisysdesign.data.SrsEngine
 import dev.lakshya.aisysdesign.data.StudyTtsController
 import dev.lakshya.aisysdesign.data.ThemeMode
@@ -358,6 +362,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   fun setThemeMode(mode: ThemeMode) = prefsRepo.setThemeMode(mode)
 
   fun setDynamicColor(enabled: Boolean) = prefsRepo.setDynamicColor(enabled)
+
+  fun setReaderFont(font: ReaderFontFamily) = prefsRepo.setReaderFont(font)
+
+  fun setFontSizeSp(sizeSp: Int) = prefsRepo.setFontSizeSp(sizeSp)
+
+  fun setLineSpacing(spacing: ReaderLineSpacing) = prefsRepo.setLineSpacing(spacing)
+
+  fun setTextAlign(align: ReaderTextAlign) = prefsRepo.setTextAlign(align)
+
+  fun setFontWeight(weight: ReaderFontWeight) = prefsRepo.setFontWeight(weight)
+
+  fun setWarmthLevel(level: Float) = prefsRepo.setWarmthLevel(level)
+
+  fun setDimmerLevel(level: Float) = prefsRepo.setDimmerLevel(level)
+
+  fun setBionicReading(enabled: Boolean) = prefsRepo.setBionicReading(enabled)
+
+  fun setKeepScreenOn(enabled: Boolean) = prefsRepo.setKeepScreenOn(enabled)
+
+  fun applyBookLookPreset() = prefsRepo.applyBookLookPreset()
+
+  fun resetReaderTypography() = prefsRepo.resetReaderTypography()
 
   fun updateReminder(enabled: Boolean, hour: Int, minute: Int) {
     prefsRepo.setReminder(enabled, hour, minute)
