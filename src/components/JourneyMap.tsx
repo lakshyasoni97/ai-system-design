@@ -17,6 +17,7 @@ import curriculumData from "@/data/curriculum.json";
 import fundamentalsData from "@/data/fundamentals.json";
 import problemsData from "@/data/problems.json";
 import { useProgress } from "@/components/ProgressProvider";
+import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
 
 interface RoadmapItem {
   id: string;
@@ -490,6 +491,113 @@ export default function JourneyMap() {
       {/* 4. DOMAIN MODULES VIEW */}
       {viewMode === "MODULES" && (
         <div className="space-y-4">
+          {(() => {
+            const completedFundCount = fundamentalsData.topics.filter((t) =>
+              isItemCompleted(t.id)
+            ).length;
+            const isFundComplete =
+              completedFundCount === fundamentalsData.topics.length;
+
+            return (
+              <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-3 mb-3.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                        isFundComplete
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-accent/15 text-accent"
+                      }`}
+                    >
+                      M0
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-foreground truncate">
+                        {fundamentalsData.title.replace("Module 0: ", "")}
+                      </h3>
+                      <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                        {fundamentalsData.focus}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                    <CopyForNotebookButton
+                      compact
+                      moduleId="mod-0"
+                      label="Copy Module"
+                      copiedLabel="Copied"
+                      title="Copy entire Module 0 text for NotebookLM"
+                    />
+                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full bg-primary transition-all duration-300"
+                        style={{
+                          width: `${(completedFundCount / fundamentalsData.topics.length) * 100}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-muted-foreground">
+                      {completedFundCount}/{fundamentalsData.topics.length} Done
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {fundamentalsData.topics.map((t) => {
+                    const completed = isItemCompleted(t.id);
+                    return (
+                      <div
+                        key={t.id}
+                        className={`flex flex-col justify-between rounded-xl border p-3 transition-all ${
+                          completed
+                            ? "border-border/60 bg-secondary/30"
+                            : "border-border bg-card hover:border-primary/50"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                            <span className="inline-flex items-center gap-2 font-mono text-[10px] font-bold text-accent">
+                              <span>F{t.number}</span>
+                              <span className="text-muted-foreground">W{t.week}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleItemCompleted(t.id)}
+                              className="text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                            >
+                              {completed ? (
+                                <CheckCircle2 className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Circle className="h-4 w-4 opacity-40 hover:opacity-100" />
+                              )}
+                            </button>
+                          </div>
+                          <Link
+                            href={`/fundamentals/${t.id}`}
+                            className="text-xs sm:text-sm font-semibold leading-snug text-foreground hover:text-primary transition-colors line-clamp-2"
+                          >
+                            {t.title}
+                          </Link>
+                        </div>
+
+                        <div className="mt-2.5 pt-2 border-t border-border/50 flex items-center justify-between gap-2 text-xs text-muted-foreground font-mono">
+                          <span className="truncate opacity-80">
+                            {t.aiTieIn}
+                          </span>
+                          <span className="inline-flex items-center gap-1 opacity-75 shrink-0">
+                            <Clock className="h-3 w-3" />
+                            {t.readTime}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
           {curriculumData.modules.map((mod, modIdx) => {
             const completedCount = mod.sessions.filter((s) => isItemCompleted(s.id)).length;
             const isModuleComplete = completedCount === mod.sessions.length;
@@ -499,10 +607,10 @@ export default function JourneyMap() {
                 key={mod.id}
                 className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm"
               >
-                <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-3 mb-3.5">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-3 mb-3.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold ${
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold ${
                         isModuleComplete
                           ? "bg-primary text-primary-foreground"
                           : "bg-secondary text-foreground"
@@ -510,8 +618,8 @@ export default function JourneyMap() {
                     >
                       M{modIdx + 1}
                     </span>
-                    <div>
-                      <h3 className="text-sm sm:text-base font-bold text-foreground">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-foreground truncate">
                         {mod.title}
                       </h3>
                       <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
@@ -521,6 +629,13 @@ export default function JourneyMap() {
                   </div>
 
                   <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                    <CopyForNotebookButton
+                      compact
+                      moduleId={mod.id}
+                      label="Copy Module"
+                      copiedLabel="Copied"
+                      title={`Copy entire ${mod.title} text for NotebookLM`}
+                    />
                     <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
                       <div
                         className="h-full rounded-full bg-primary transition-all duration-300"

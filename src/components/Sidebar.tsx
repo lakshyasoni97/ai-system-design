@@ -7,8 +7,6 @@ import {
   LayoutDashboard,
   Layers,
   ShieldCheck,
-  Calculator,
-  GitFork,
   CheckCircle2,
   Circle,
   Download,
@@ -219,13 +217,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           onSelect: () => router.push("/"),
         },
         {
-          id: "nav-curriculum",
-          category: "Navigation",
-          title: "Go to Curriculum (Modules 0–5)",
-          subtitle: `Distributed fundamentals, ${allSessions.length} sessions & mind map`,
-          onSelect: () => router.push("/curriculum"),
-        },
-        {
           id: "nav-problems",
           category: "Navigation",
           title: "Go to Problem Bank",
@@ -252,13 +243,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           title: "Go to Projects",
           subtitle: "100x scale resume architecture defense",
           onSelect: () => router.push("/projects"),
-        },
-        {
-          id: "nav-simulator",
-          category: "Navigation",
-          title: "Launch Mock Interview Simulator",
-          subtitle: "45-minute pacing timer & capacity calculator",
-          onSelect: () => router.push("/simulator"),
         },
         {
           id: "action-book-preset",
@@ -403,23 +387,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Search Formulas
-    curriculumData.quickRevisionMetrics.forEach((m) => {
-      if (
-        m.title.toLowerCase().includes(q) ||
-        m.formula.toLowerCase().includes(q) ||
-        m.detail.toLowerCase().includes(q)
-      ) {
-        results.push({
-          id: `metric-${m.id}`,
-          category: "Formulas",
-          title: `${m.title}: ${m.formula}`,
-          subtitle: m.detail,
-          onSelect: () => router.push("/simulator"),
-        });
-      }
-    });
-
     // Search Highlights & Comments
     highlights.forEach((h) => {
       if (
@@ -454,7 +421,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           ? `/fundamentals/${sourceId}#session-scratchpad`
           : sourceId.startsWith("session")
           ? `/roadmap/${sourceId}#session-scratchpad`
-          : "/simulator";
+          : "/highlights";
         results.push({
           id: `nb-${sourceId}`,
           category: "Notebooks",
@@ -514,9 +481,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     if (pathname === "/") {
       return [{ label: "Home", href: "/" }];
     }
-    if (pathname.startsWith("/curriculum")) {
-      return [{ label: "Curriculum", href: "/curriculum" }];
-    }
     if (pathname.startsWith("/plan")) {
       return [{ label: "10-Week Plan", href: "/plan" }];
     }
@@ -538,15 +502,12 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith("/flashcards")) {
       return [{ label: "Flashcards", href: "/flashcards" }];
     }
-    if (pathname.startsWith("/simulator")) {
-      return [{ label: "Mock Interview", href: "/simulator" }];
-    }
     if (pathname.startsWith("/roadmap/")) {
       const sessionId = pathname.replace("/roadmap/", "");
       const session = allSessions.find((s) => s.id === sessionId);
       if (session) {
         return [
-          { label: "Curriculum", href: "/curriculum" },
+          { label: "10-Week Plan", href: "/" },
           {
             label: `S${String(session.number).padStart(2, "0")}: ${session.title}`,
             href: `/roadmap/${session.id}`,
@@ -565,11 +526,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       exact: true,
     },
     {
-      href: "/curriculum",
-      label: "Curriculum (M0–M5)",
-      icon: GitFork,
-    },
-    {
       href: "/problems",
       label: "Problem Bank",
       icon: ListChecks,
@@ -583,11 +539,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       href: "/projects",
       label: "Projects (100x Defense)",
       icon: ShieldCheck,
-    },
-    {
-      href: "/simulator",
-      label: "Mock Interview",
-      icon: Calculator,
     },
     {
       href: "/highlights",
@@ -693,7 +644,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Contextual Content: Active Module Sessions (if studying) OR Quick Access */}
+      {/* Contextual Content: Active Module Sessions (if studying) */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {activeModule ? (
           <div className="space-y-2">
@@ -747,30 +698,14 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             </div>
 
             <Link
-              href="/curriculum"
+              href="/"
               onClick={() => setMobileOpen(false)}
               className="flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
-              <span>View all {curriculumData.modules.length} modules</span>
+              <span>Back to 10-Week Plan</span>
             </Link>
           </div>
-        ) : (
-          <div className="rounded-xl border border-border/80 bg-secondary/30 p-3 space-y-2 text-xs">
-            <span className="text-xs font-medium text-muted-foreground block">
-              Curriculum Summary
-            </span>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              {allSessions.length} sessions across Backend, RAG, Agents, Serving, and LLMOps.
-            </p>
-            <Link
-              href="/curriculum"
-              onClick={() => setMobileOpen(false)}
-              className="inline-flex items-center text-xs font-semibold text-primary hover:underline"
-            >
-              Explore Curriculum Roadmap
-            </Link>
-          </div>
-        )}
+        ) : null}
       </div>
 
       {/* Footer: Cloud Sync & Settings */}
@@ -1113,10 +1048,10 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       >
         {[
           { href: "/", label: "Plan", icon: CalendarDays, exact: true },
-          { href: "/curriculum", label: "Curriculum", icon: GitFork },
           { href: "/problems", label: "Problems", icon: ListChecks },
           { href: "/flashcards", label: "Cards", icon: Layers },
-          { href: "/simulator", label: "Mock", icon: Calculator },
+          { href: "/projects", label: "Projects", icon: ShieldCheck },
+          { href: "/highlights", label: "Notes", icon: Highlighter },
         ].map((item) => {
           const Icon = item.icon;
           const isActive = item.exact
@@ -1163,7 +1098,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
                 value={paletteQuery}
                 onChange={(e) => setPaletteQuery(e.target.value)}
                 onKeyDown={handlePaletteKeyDown}
-                placeholder="Search sessions (HNSW, GKE), projects, formulas, or flashcards..."
+                placeholder="Search sessions (HNSW, GKE), projects, flashcards, or notes..."
                 className="w-full bg-transparent px-3 text-sm text-foreground placeholder-muted-foreground focus:outline-none"
               />
               <kbd className="hidden sm:inline rounded bg-secondary px-2 py-0.5 font-mono text-[10px] text-muted-foreground">

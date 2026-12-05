@@ -88,7 +88,7 @@ const QUICK_COMMENT_PROMPTS = [
 
 interface SourceCatalogItem {
   id: string;
-  type: "fundamental" | "session" | "simulator";
+  type: "fundamental" | "session";
   title: string;
   href: string;
   order: number;
@@ -153,13 +153,6 @@ export default function HighlightsPage() {
         };
       });
     });
-    map["mock-simulator-whiteboard"] = {
-      id: "mock-simulator-whiteboard",
-      type: "simulator",
-      title: "Mock Interview Whiteboard Scratchpad",
-      href: "/simulator",
-      order: 999,
-    };
     return map;
   }, []);
 
@@ -168,15 +161,27 @@ export default function HighlightsPage() {
     return Object.entries(scratchpadNotes)
       .filter(([, text]) => Boolean(text && text.trim()))
       .map(([sourceId, text]) => {
-        const meta = sourceCatalog[sourceId] || {
-          id: sourceId,
-          type: sourceId.startsWith("fund") ? "fundamental" : "session",
-          title: sourceId,
-          href: sourceId.startsWith("fund")
-            ? `/fundamentals/${sourceId}`
-            : `/roadmap/${sourceId}`,
-          order: 500,
-        };
+        const meta =
+          sourceCatalog[sourceId] ||
+          (sourceId === "mock-simulator-whiteboard"
+            ? {
+                id: sourceId,
+                type: "session" as const,
+                title: "Legacy Mock Whiteboard",
+                href: "/highlights",
+                order: 999,
+              }
+            : {
+                id: sourceId,
+                type: sourceId.startsWith("fund")
+                  ? ("fundamental" as const)
+                  : ("session" as const),
+                title: sourceId,
+                href: sourceId.startsWith("fund")
+                  ? `/fundamentals/${sourceId}`
+                  : `/roadmap/${sourceId}`,
+                order: 500,
+              });
         const trimmed = text.trim();
         return {
           ...meta,

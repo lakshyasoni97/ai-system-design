@@ -231,7 +231,7 @@ export default function SessionStudyClient({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/curriculum"
+                href="/"
                 className="rounded-lg border border-border bg-secondary px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:bg-muted transition-colors"
               >
                 Session {String(session.number).padStart(2, "0")} of 31
