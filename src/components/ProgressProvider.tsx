@@ -91,7 +91,8 @@ interface ProgressContextType extends ProgressState {
   rateFlashcard: (cardId: string, rating: FlashcardRating) => void;
   getFlashcardRating: (cardId: string) => FlashcardRating;
   getFlashcardSRS: (cardId: string) => FlashcardSRSItem | null;
-  isCardDue: (cardId: string) => boolean;
+  isCardUnlocked: (cardId: string, sessionId: string) => boolean;
+  isCardDue: (cardId: string, sessionId?: string) => boolean;
   recordQuizAnswer: (
     questionId: string,
     selectedOptionId: "A" | "B" | "C" | "D",
@@ -481,15 +482,18 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const isItemCompleted = (itemId: string) => {
-    const rawId = itemId.replace("problem:", "");
-    return (
-      state.completedItems.includes(itemId) ||
-      state.completedItems.includes(rawId) ||
-      state.completedSessions.includes(itemId) ||
-      state.completedSessions.includes(rawId)
-    );
-  };
+  const isItemCompleted = useCallback(
+    (itemId: string) => {
+      const rawId = itemId.replace("problem:", "");
+      return (
+        state.completedItems.includes(itemId) ||
+        state.completedItems.includes(rawId) ||
+        state.completedSessions.includes(itemId) ||
+        state.completedSessions.includes(rawId)
+      );
+    },
+    [state.completedItems, state.completedSessions]
+  );
 
   const rateFlashcard = (cardId: string, rating: FlashcardRating) => {
     setState((prev) => {
@@ -553,19 +557,47 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const getFlashcardRating = (cardId: string): FlashcardRating => {
-    return state.flashcardRatings[cardId] || "unseen";
-  };
+  const getFlashcardRating = useCallback(
+    (cardId: string): FlashcardRating => {
+      return state.flashcardRatings[cardId] || "unseen";
+    },
+    [state.flashcardRatings]
+  );
 
-  const getFlashcardSRS = (cardId: string): FlashcardSRSItem | null => {
-    return state.flashcardSRS?.[cardId] || null;
-  };
+  const getFlashcardSRS = useCallback(
+    (cardId: string): FlashcardSRSItem | null => {
+      return state.flashcardSRS?.[cardId] || null;
+    },
+    [state.flashcardSRS]
+  );
 
-  const isCardDue = (cardId: string): boolean => {
-    const srs = state.flashcardSRS?.[cardId];
-    if (!srs) return true; // unseen is considered due
-    return new Date(srs.dueAt).getTime() <= Date.now();
-  };
+  const isCardUnlocked = useCallback(
+    (cardId: string, sessionId: string): boolean => {
+      if (isItemCompleted(sessionId)) return true;
+      if (state.flashcardSRS?.[cardId]) return true;
+      if (state.flashcardRatings?.[cardId]) return true;
+      if (state.scratchpadNotes?.[sessionId]?.trim()) return true;
+      if (state.highlights.some((h) => h.sourceId === sessionId)) return true;
+      return false;
+    },
+    [
+      isItemCompleted,
+      state.flashcardSRS,
+      state.flashcardRatings,
+      state.scratchpadNotes,
+      state.highlights,
+    ]
+  );
+
+  const isCardDue = useCallback(
+    (cardId: string, sessionId?: string): boolean => {
+      if (sessionId && !isCardUnlocked(cardId, sessionId)) return false;
+      const srs = state.flashcardSRS?.[cardId];
+      if (!srs) return true; // newly unlocked or unseen is considered due
+      return new Date(srs.dueAt).getTime() <= Date.now();
+    },
+    [isCardUnlocked, state.flashcardSRS]
+  );
 
   const recordQuizAnswer = (
     questionId: string,
@@ -741,6 +773,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         rateFlashcard,
         getFlashcardRating,
         getFlashcardSRS,
+        isCardUnlocked,
         isCardDue,
         flashcardSRS: state.flashcardSRS || {},
         quizResults: state.quizResults || {},

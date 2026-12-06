@@ -62,7 +62,13 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     githubUser,
     highlights,
     scratchpadNotes,
+    isCardDue,
   } = useProgress();
+
+  const dueFlashcardsCount = useMemo(
+    () => flashcardsData.filter((c) => isCardDue(c.id, c.sessionId)).length,
+    [isCardDue]
+  );
 
   const activeScratchpadCount = useMemo(
     () =>
@@ -534,6 +540,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       href: "/flashcards",
       label: "Flashcards",
       icon: Layers,
+      badge: dueFlashcardsCount > 0 ? String(dueFlashcardsCount) : undefined,
     },
     {
       href: "/projects",

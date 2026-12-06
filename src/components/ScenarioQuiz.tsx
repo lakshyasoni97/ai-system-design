@@ -2,15 +2,11 @@
 
 import React, { useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Award,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   RotateCcw,
-  ShieldAlert,
   XCircle,
 } from "lucide-react";
 import { useProgress } from "./ProgressProvider";
@@ -80,6 +76,8 @@ const CATEGORY_STYLE: Record<string, string> = {
   Observability: "border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
 };
 
+const OPTION_KEYS: Array<"A" | "B" | "C" | "D"> = ["A", "B", "C", "D"];
+
 export default function ScenarioQuiz({
   questions,
   sourceTitle,
@@ -88,7 +86,7 @@ export default function ScenarioQuiz({
 }: ScenarioQuizProps) {
   const { quizResults, recordQuizAnswer, resetQuizQuestions } = useProgress();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [showOtherTraps, setShowOtherTraps] = useState(true);
+  const [showOtherTraps, setShowOtherTraps] = useState(false);
 
   const safeIndex = Math.min(activeIndex, Math.max(0, questions.length - 1));
   const current = questions[safeIndex];
@@ -113,6 +111,18 @@ export default function ScenarioQuiz({
   const currentAttempt = quizResults[current.id];
   const isAnswered = Boolean(currentAttempt);
   const allAnswered = stats.answered === stats.total;
+  const isLastQuestion = safeIndex >= questions.length - 1;
+
+  const otherTrapCount = current.options.filter(
+    (opt) =>
+      opt.id !== current.correctOptionId &&
+      opt.id !== currentAttempt?.selectedOptionId
+  ).length;
+
+  const goToIndex = (nextIdx: number) => {
+    setActiveIndex(Math.max(0, Math.min(questions.length - 1, nextIdx)));
+    setShowOtherTraps(false);
+  };
 
   const handleSelectOption = (optionId: "A" | "B" | "C" | "D") => {
     if (isAnswered) return;
@@ -121,152 +131,191 @@ export default function ScenarioQuiz({
 
   const handleReset = () => {
     resetQuizQuestions(questions.map((q) => q.id));
-    setActiveIndex(0);
+    goToIndex(0);
   };
 
+  const handleSectionKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
+    if (!isAnswered) {
+      const upper = e.key.toUpperCase();
+      if (upper === "A" || upper === "B" || upper === "C" || upper === "D") {
+        if (current.options.some((o) => o.id === upper)) {
+          e.preventDefault();
+          handleSelectOption(upper);
+        }
+      } else if (e.key >= "1" && e.key <= "4") {
+        const mapped = OPTION_KEYS[Number(e.key) - 1];
+        if (mapped && current.options.some((o) => o.id === mapped)) {
+          e.preventDefault();
+          handleSelectOption(mapped);
+        }
+      }
+    } else if (e.key === "ArrowRight" && !isLastQuestion) {
+      e.preventDefault();
+      goToIndex(safeIndex + 1);
+    } else if (e.key === "ArrowLeft" && safeIndex > 0) {
+      e.preventDefault();
+      goToIndex(safeIndex - 1);
+    } else if (
+      e.key === "Enter" &&
+      target?.tagName !== "BUTTON" &&
+      target?.tagName !== "SUMMARY" &&
+      !isLastQuestion
+    ) {
+      e.preventDefault();
+      goToIndex(safeIndex + 1);
+    }
+  };
+
+  const liveFeedback = isAnswered
+    ? currentAttempt?.isCorrect
+      ? `Correct. Option ${current.correctOptionId}.`
+      : `Incorrect. Option ${current.correctOptionId} is optimal.`
+    : "";
+
   return (
-    <section className="rounded-2xl sm:rounded-3xl border border-border bg-card p-5 sm:p-6 shadow-sm space-y-5">
-      {/* Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-        <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-500">
-            <ShieldAlert className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-foreground">
-              Scenario & Trade-Off Defense Quiz
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Test your architectural instincts on 2 AM production failures, capacity math, and design trade-offs for {sourceTitle}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold ${
-              allAnswered && stats.correct === stats.total
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-border bg-secondary text-foreground"
-            }`}
-          >
-            <Award className="h-3.5 w-3.5 text-primary" />
-            <span>
-              {stats.correct} / {stats.total} Correct
-            </span>
-            {stats.answered > 0 && stats.answered < stats.total && (
-              <span className="text-muted-foreground font-normal">
-                ({stats.answered} answered)
-              </span>
-            )}
-          </div>
-
-          {stats.answered > 0 && (
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-1.5 font-mono text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset Quiz</span>
-            </button>
-          )}
-        </div>
+    <section
+      tabIndex={-1}
+      onKeyDown={handleSectionKeyDown}
+      aria-label={`Scenario check for ${sourceTitle}`}
+      className="rounded-3xl border border-border bg-card p-5 sm:p-7 shadow-sm space-y-5 outline-none"
+    >
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {liveFeedback}
       </div>
 
-      {/* Question Stepper Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Minimal Header */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="reader-heading text-lg sm:text-xl font-bold text-foreground">
+              Scenario Check
+            </h2>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                CATEGORY_STYLE[current.category] ||
+                "border-border bg-secondary text-muted-foreground"
+              }`}
+            >
+              {current.category}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 font-mono text-xs font-semibold tabular-nums ${
+                allAnswered && stats.correct === stats.total
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "border-border bg-secondary text-foreground"
+              }`}
+            >
+              {stats.correct} / {stats.total}
+            </span>
+
+            {stats.answered > 0 && (
+              <button
+                type="button"
+                onClick={handleReset}
+                aria-label="Reset quiz attempts"
+                title="Reset quiz"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-border bg-secondary text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Duolingo-style Segmented Stepper */}
+        <div className="flex items-center gap-1.5" role="group" aria-label="Question progress">
           {questions.map((q, idx) => {
             const attempt = quizResults[q.id];
             const isActive = idx === safeIndex;
-            let stateClasses =
-              "border-border bg-secondary/60 text-muted-foreground hover:text-foreground";
+
+            let barTone = "bg-secondary hover:bg-muted-foreground/30";
             if (attempt?.isCorrect) {
-              stateClasses =
-                "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400";
+              barTone = "bg-emerald-500";
             } else if (attempt && !attempt.isCorrect) {
-              stateClasses =
-                "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400";
+              barTone = "bg-rose-500";
+            } else if (isActive) {
+              barTone = "bg-primary/65";
             }
 
             return (
               <button
                 key={q.id}
                 type="button"
-                onClick={() => setActiveIndex(idx)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold transition-all cursor-pointer ${stateClasses} ${
-                  isActive ? "ring-2 ring-primary/40 border-primary" : ""
+                onClick={() => goToIndex(idx)}
+                aria-label={`Question ${idx + 1} of ${questions.length}${
+                  attempt
+                    ? attempt.isCorrect
+                      ? " (correct)"
+                      : " (incorrect)"
+                    : ""
                 }`}
+                aria-current={isActive ? "step" : undefined}
+                className="group flex flex-1 items-center py-2 cursor-pointer"
               >
-                {attempt?.isCorrect ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : attempt ? (
-                  <XCircle className="h-3.5 w-3.5" />
-                ) : null}
-                <span>Q{idx + 1}</span>
+                <span
+                  className={`block h-2 w-full rounded-full transition-all ${barTone} ${
+                    isActive ? "ring-2 ring-primary/35 ring-offset-2 ring-offset-card" : ""
+                  }`}
+                />
               </button>
             );
           })}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {current.projectTag && (
-            <span className="rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-primary">
-              {current.projectTag}
-            </span>
-          )}
-          <span
-            className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${
-              CATEGORY_STYLE[current.category] ||
-              "border-border bg-secondary text-muted-foreground"
-            }`}
-          >
-            {current.category}
-          </span>
-        </div>
       </div>
 
-      {/* Active Question Card */}
+      {/* Active Question Stage */}
       <div className="space-y-4">
-        {/* Scenario Box */}
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-1.5">
-          <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-amber-600 dark:text-amber-400">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Production Scenario</span>
+        {/* Restrained Editorial Scenario Callout */}
+        <div className="rounded-r-2xl border-l-2 border-amber-500/70 bg-muted/35 px-4 py-3 space-y-1">
+          <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">
+            Scenario · Q{safeIndex + 1} of {questions.length}
           </div>
-          <p className="text-sm leading-relaxed text-foreground/95">
+          <p className="text-sm leading-relaxed text-foreground/90">
             <InlineFormatted text={current.scenario} />
           </p>
         </div>
 
-        {/* Question Prompt */}
-        <h3 className="text-base sm:text-lg font-bold text-foreground leading-snug">
+        {/* Question Stem */}
+        <h3 className="reader-heading text-lg sm:text-xl font-semibold text-foreground leading-snug tracking-tight">
           <InlineFormatted text={current.question} />
         </h3>
 
-        {/* Options List */}
+        {/* Tactile Option Cards */}
         <div className="space-y-2.5">
           {current.options.map((opt) => {
             const isCorrectOption = opt.id === current.correctOptionId;
             const isSelected = currentAttempt?.selectedOptionId === opt.id;
+            const isFocusedExplanation =
+              isAnswered && (isCorrectOption || isSelected || showOtherTraps);
 
             let cardStyle =
-              "border-border bg-secondary/30 hover:border-primary/50 hover:bg-secondary/60 cursor-pointer";
+              "border-border bg-background/60 hover:border-primary/50 hover:bg-primary/[0.04] cursor-pointer";
             if (isAnswered) {
               if (isCorrectOption) {
-                cardStyle =
-                  "border-emerald-500/60 bg-emerald-500/10 cursor-default";
+                cardStyle = "border-emerald-500/60 bg-emerald-500/10 cursor-default";
               } else if (isSelected) {
                 cardStyle = "border-rose-500/60 bg-rose-500/10 cursor-default";
               } else {
-                cardStyle =
-                  "border-border/70 bg-secondary/20 opacity-85 cursor-default";
+                cardStyle = showOtherTraps
+                  ? "border-border/80 bg-muted/20 cursor-default"
+                  : "border-border/60 bg-muted/15 opacity-60 cursor-default";
               }
             }
-
-            const showExplanation =
-              isAnswered && (isCorrectOption || isSelected || showOtherTraps);
 
             return (
               <button
@@ -274,11 +323,11 @@ export default function ScenarioQuiz({
                 type="button"
                 disabled={isAnswered}
                 onClick={() => handleSelectOption(opt.id)}
-                className={`w-full text-left rounded-2xl border p-3.5 sm:p-4 transition-all ${cardStyle}`}
+                className={`w-full min-h-[56px] text-left rounded-2xl border p-3.5 sm:p-4 transition-all ${cardStyle}`}
               >
                 <div className="flex items-start gap-3">
                   <span
-                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-bold ${
+                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-bold transition-colors ${
                       isAnswered && isCorrectOption
                         ? "border-emerald-500 bg-emerald-500 text-white"
                         : isAnswered && isSelected
@@ -294,36 +343,35 @@ export default function ScenarioQuiz({
                       <InlineFormatted text={opt.text} />
                     </div>
 
-                    {isAnswered && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                            isCorrectOption
-                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : isSelected
-                              ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                              : "border-border bg-secondary text-muted-foreground"
-                          }`}
-                        >
-                          {isCorrectOption ? (
-                            <CheckCircle2 className="h-3 w-3" />
-                          ) : (
-                            <XCircle className="h-3 w-3" />
-                          )}
-                          {opt.trapLabel}
-                        </span>
-                        {isSelected && (
-                          <span className="font-mono text-[11px] text-muted-foreground">
-                            Your choice
+                    {isFocusedExplanation && (
+                      <div className="space-y-1.5 border-t border-border/60 pt-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                              isCorrectOption
+                                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : isSelected
+                                ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                : "border-border bg-secondary text-muted-foreground"
+                            }`}
+                          >
+                            {isCorrectOption ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : (
+                              <XCircle className="h-3 w-3" />
+                            )}
+                            {opt.trapLabel}
                           </span>
-                        )}
+                          {isSelected && (
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              Your choice
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs sm:text-[13px] leading-relaxed text-muted-foreground">
+                          <InlineFormatted text={opt.explanation} />
+                        </p>
                       </div>
-                    )}
-
-                    {showExplanation && (
-                      <p className="text-xs sm:text-[13px] leading-relaxed text-muted-foreground border-t border-border/60 pt-2">
-                        <InlineFormatted text={opt.explanation} />
-                      </p>
                     )}
                   </div>
                 </div>
@@ -332,32 +380,36 @@ export default function ScenarioQuiz({
           })}
         </div>
 
-        {/* Toggle other trap explanations & Golden Rule Takeaway */}
+        {/* Calm Progressive Disclosure + Golden Rule */}
         {isAnswered && (
           <div className="space-y-3 pt-1">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowOtherTraps((prev) => !prev)}
-                className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                {showOtherTraps ? (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" />
-                    <span>Hide unselected trap explanations</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" />
-                    <span>Show all distractor traps</span>
-                  </>
-                )}
-              </button>
-            </div>
+            {otherTrapCount > 0 && (
+              <div className="flex justify-start">
+                <button
+                  type="button"
+                  aria-expanded={showOtherTraps}
+                  onClick={() => setShowOtherTraps((prev) => !prev)}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border bg-secondary/70 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      showOtherTraps ? "rotate-180" : ""
+                    }`}
+                  />
+                  <span>
+                    {showOtherTraps
+                      ? "Hide other distractor traps"
+                      : `Inspect the other ${otherTrapCount} distractor ${
+                          otherTrapCount === 1 ? "trap" : "traps"
+                        }`}
+                  </span>
+                </button>
+              </div>
+            )}
 
-            <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-1">
-              <div className="text-xs font-bold text-primary">
-                Interview golden rule
+            <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 space-y-1">
+              <div className="font-mono text-[10px] font-bold uppercase tracking-widest text-primary">
+                Key takeaway
               </div>
               <p className="text-sm leading-relaxed text-foreground">
                 <InlineFormatted text={current.takeaway} />
@@ -367,59 +419,57 @@ export default function ScenarioQuiz({
         )}
       </div>
 
-      {/* Summary Banner when all answered */}
-      {allAnswered && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
-          <div className="space-y-0.5">
-            <div className="font-mono text-xs font-bold text-primary">
-              Quiz complete: {stats.correct}/{stats.total} correct
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {stats.correct === stats.total
-                ? "Clean sweep! You spotted every production trap and capacity trade-off."
-                : "Review any missed trap badges above or reset to drill again."}
-            </p>
+      {/* Completion Action Strip */}
+      {allAnswered && !isTopicCompleted && onMarkTopicCompleted && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <div className="font-mono text-xs font-semibold text-primary">
+            Quiz complete · {stats.correct}/{stats.total} correct
           </div>
-          {!isTopicCompleted && onMarkTopicCompleted && (
-            <button
-              type="button"
-              onClick={onMarkTopicCompleted}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-primary/40 bg-primary px-3.5 py-2 font-mono text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Mark Topic as Completed</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onMarkTopicCompleted}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 font-mono text-xs font-semibold text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Mark Topic Completed</span>
+          </button>
         </div>
       )}
 
-      {/* Footer Prev / Next Navigation */}
+      {/* Calm Footer Navigation */}
       <div className="flex items-center justify-between border-t border-border pt-4">
         <button
           type="button"
           disabled={safeIndex === 0}
-          onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 font-mono text-xs font-medium text-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted transition-colors cursor-pointer"
+          onClick={() => goToIndex(safeIndex - 1)}
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-border bg-secondary px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-35 disabled:cursor-not-allowed hover:bg-muted transition-colors cursor-pointer"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <span>Previous</span>
         </button>
 
-        <span className="font-mono text-xs text-muted-foreground">
-          Question {safeIndex + 1} of {questions.length}
+        <span className="hidden sm:inline font-mono text-[11px] text-muted-foreground">
+          {!isAnswered ? "Press A–D to answer" : "Press → for next"}
         </span>
 
-        <button
-          type="button"
-          disabled={safeIndex >= questions.length - 1}
-          onClick={() =>
-            setActiveIndex((i) => Math.min(questions.length - 1, i + 1))
-          }
-          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-secondary px-3 py-2 font-mono text-xs font-medium text-foreground disabled:opacity-40 disabled:cursor-not-allowed hover:bg-muted transition-colors cursor-pointer"
-        >
-          <span>Next Question</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        {!isLastQuestion ? (
+          <button
+            type="button"
+            onClick={() => goToIndex(safeIndex + 1)}
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 py-2 text-xs font-semibold transition-all cursor-pointer ${
+              isAnswered
+                ? "bg-primary text-primary-foreground shadow-sm hover:opacity-95"
+                : "border border-border bg-secondary text-foreground hover:bg-muted"
+            }`}
+          >
+            <span>Next Question</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        ) : (
+          <span className="font-mono text-xs text-muted-foreground">
+            {safeIndex + 1} / {questions.length}
+          </span>
+        )}
       </div>
     </section>
   );

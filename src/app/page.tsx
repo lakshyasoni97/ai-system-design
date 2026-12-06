@@ -198,7 +198,7 @@ export default function DashboardPage() {
       else if (r === "hard") hard++;
       else unseen++;
 
-      if (isCardDue(card.id)) due++;
+      if (isCardDue(card.id, card.sessionId)) due++;
     }
     return { easy, medium, hard, unseen, due, total: flashcardsData.length };
   }, [getFlashcardRating, isCardDue]);

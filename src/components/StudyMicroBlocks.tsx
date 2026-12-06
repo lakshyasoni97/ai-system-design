@@ -360,6 +360,7 @@ export function InlineFastTrackQuiz({
   tier?: CoreStudyTabId;
 }) {
   const { quizResults, recordQuizAnswer, resetQuizQuestions } = useProgress();
+  const [expandedTraps, setExpandedTraps] = useState<Record<string, boolean>>({});
   const theme = getTierTheme(tier);
 
   if (!questions || questions.length === 0) {
@@ -383,14 +384,17 @@ export function InlineFastTrackQuiz({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold ${theme.badge}`}>
+          <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold ${theme.badge}`}>
             {correctCount}/{questions.length} Correct
           </span>
           {answeredCount > 0 && (
             <button
               type="button"
-              onClick={() => resetQuizQuestions(questions.map((q) => q.id))}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+              onClick={() => {
+                resetQuizQuestions(questions.map((q) => q.id));
+                setExpandedTraps({});
+              }}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <RotateCcw className="h-3 w-3" />
               <span>Retry</span>
@@ -403,22 +407,24 @@ export function InlineFastTrackQuiz({
         {questions.map((q, qIdx) => {
           const attempt = quizResults[q.id];
           const isAnswered = Boolean(attempt);
+          const showAllTraps = Boolean(expandedTraps[q.id]);
+          const otherTrapCount = q.options.filter(
+            (opt) => opt.id !== q.correctOptionId && opt.id !== attempt?.selectedOptionId
+          ).length;
 
           return (
             <div
               key={q.id}
-              className="rounded-xl border border-border bg-card p-3.5 sm:p-4 space-y-3"
+              className="rounded-2xl border border-border bg-card p-4 space-y-3"
             >
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`font-mono text-[11px] font-bold ${theme.text}`}>
-                    Check {qIdx + 1} of {questions.length} · {q.category}
-                  </span>
-                </div>
-                <p className="text-xs sm:text-[13px] leading-relaxed text-muted-foreground">
+              <div className="space-y-2">
+                <span className={`font-mono text-[11px] font-bold ${theme.text}`}>
+                  Check {qIdx + 1} of {questions.length} · {q.category}
+                </span>
+                <p className="rounded-r-xl border-l-2 border-amber-500/60 bg-muted/35 px-3 py-2 text-xs sm:text-[13px] leading-relaxed text-muted-foreground">
                   <InlineFormatted text={q.scenario} />
                 </p>
-                <p className="text-sm sm:text-[15px] font-semibold text-foreground leading-snug">
+                <p className="reader-heading text-sm sm:text-base font-semibold text-foreground leading-snug">
                   <InlineFormatted text={q.question} />
                 </p>
               </div>
@@ -427,9 +433,11 @@ export function InlineFastTrackQuiz({
                 {q.options.map((opt) => {
                   const isCorrectOpt = opt.id === q.correctOptionId;
                   const isSelected = attempt?.selectedOptionId === opt.id;
+                  const showDetails =
+                    isAnswered && (isCorrectOpt || isSelected || showAllTraps);
 
                   let btnClass =
-                    "border-border bg-muted/20 hover:border-blue-500/45 hover:bg-blue-500/[0.04] cursor-pointer";
+                    "border-border bg-background/60 hover:border-blue-500/45 hover:bg-blue-500/[0.04] cursor-pointer";
                   if (isAnswered) {
                     if (isCorrectOpt) {
                       btnClass =
@@ -438,8 +446,9 @@ export function InlineFastTrackQuiz({
                       btnClass =
                         "border-rose-500/55 bg-rose-500/10 cursor-default";
                     } else {
-                      btnClass =
-                        "border-border/70 bg-muted/15 opacity-90 cursor-default";
+                      btnClass = showAllTraps
+                        ? "border-border/80 bg-muted/20 cursor-default"
+                        : "border-border/60 bg-muted/15 opacity-60 cursor-default";
                     }
                   }
 
@@ -451,11 +460,11 @@ export function InlineFastTrackQuiz({
                       onClick={() =>
                         recordQuizAnswer(q.id, opt.id, opt.id === q.correctOptionId)
                       }
-                      className={`w-full rounded-xl border p-3 text-left transition-all ${btnClass}`}
+                      className={`w-full min-h-[48px] rounded-xl border p-3 text-left transition-all ${btnClass}`}
                     >
                       <div className="flex items-start gap-2.5">
                         <span
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${
+                          className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border font-mono text-[11px] font-bold ${
                             isAnswered && isCorrectOpt
                               ? "border-emerald-500 bg-emerald-500 text-white"
                               : isAnswered && isSelected
@@ -470,12 +479,11 @@ export function InlineFastTrackQuiz({
                             <InlineFormatted text={opt.text} />
                           </div>
 
-                          {/* Feedback shown on EVERY option once answered */}
-                          {isAnswered && (
+                          {showDetails && (
                             <div className="space-y-1 border-t border-border/60 pt-1.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
-                                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
                                     isCorrectOpt
                                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                       : isSelected
@@ -509,9 +517,38 @@ export function InlineFastTrackQuiz({
               </div>
 
               {isAnswered && (
-                <div className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${theme.border} ${theme.bgSoft}`}>
-                  <strong className={theme.text}>Takeaway: </strong>
-                  <InlineFormatted text={q.takeaway} />
+                <div className="space-y-2.5">
+                  {otherTrapCount > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={showAllTraps}
+                      onClick={() =>
+                        setExpandedTraps((prev) => ({
+                          ...prev,
+                          [q.id]: !prev[q.id],
+                        }))
+                      }
+                      className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`h-3 w-3 transition-transform ${
+                          showAllTraps ? "rotate-180" : ""
+                        }`}
+                      />
+                      <span>
+                        {showAllTraps
+                          ? "Hide other traps"
+                          : `Inspect ${otherTrapCount} other ${
+                              otherTrapCount === 1 ? "trap" : "traps"
+                            }`}
+                      </span>
+                    </button>
+                  )}
+
+                  <div className={`rounded-xl border px-3 py-2 text-xs leading-relaxed ${theme.border} ${theme.bgSoft}`}>
+                    <strong className={theme.text}>Takeaway: </strong>
+                    <InlineFormatted text={q.takeaway} />
+                  </div>
                 </div>
               )}
             </div>

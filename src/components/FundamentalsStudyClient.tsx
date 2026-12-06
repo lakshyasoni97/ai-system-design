@@ -284,33 +284,27 @@ export default function FundamentalsStudyClient({
               </div>
             )}
             {!isFocusMode && flashcards.length > 0 && (
-              <div
+              <section
                 id="topic-flashcards"
-                className="rounded-3xl border border-border bg-card p-6 shadow-sm scroll-mt-24"
+                className="space-y-4 pt-2 scroll-mt-24"
               >
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-                  <div className="flex items-center gap-2.5">
-                    <Layers className="h-5 w-5 text-primary" />
-                    <div>
-                      <h2 className="text-lg font-bold text-foreground">
-                        Check Your Understanding
-                      </h2>
-                      <p className="text-xs text-muted-foreground">
-                        Active recall testing on the core architectural trade-offs of{" "}
-                        {topic.title}
-                      </p>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-primary" />
+                    <h2 className="reader-heading text-lg font-bold text-foreground">
+                      Topic Flashcards
+                    </h2>
                   </div>
                   <Link
                     href="/flashcards"
-                    className="rounded-xl border border-primary/30 bg-primary/10 px-3 py-1.5 font-mono text-xs text-primary hover:bg-primary/20 transition-colors font-semibold"
+                    className="rounded-full border border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors font-medium"
                   >
-                    All Flashcards →
+                    Full Arena →
                   </Link>
                 </div>
 
                 <FlashcardPlayer cards={flashcards} compact />
-              </div>
+              </section>
             )}
             {!isFocusMode && <ReadingList items={reading} />}
             {!isFocusMode && (

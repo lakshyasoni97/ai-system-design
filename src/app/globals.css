@@ -868,3 +868,51 @@ mark.text-highlight-rose {
   color: #e06c75;
 }
 
+/* ==========================================================================
+   3D Flashcard Flip Stage (compositor-friendly, reduced-motion safe)
+   ========================================================================== */
+
+.fc-scene {
+  perspective: 1200px;
+}
+
+.fc-card {
+  display: grid;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.fc-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.fc-face-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fc-card {
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fc-card[data-flipped="true"] {
+    transform: rotateY(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-card[data-flipped="true"] {
+    transform: none;
+  }
+  .fc-face-back {
+    transform: none;
+  }
+  .fc-card[data-flipped="true"] .fc-face-front {
+    display: none;
+  }
+  .fc-card[data-flipped="false"] .fc-face-back {
+    display: none;
+  }
+}
+
