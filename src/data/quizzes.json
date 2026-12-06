@@ -4003,5 +4003,233 @@
     ],
     "correctOptionId": "A",
     "takeaway": "Two-stage retrieval pairs fast Stage 1 recall (`BM25 + Dense + RRF`, `~50ms`) with batched Stage 2 `Cross-Encoder` precision (`~150ms`) to feed the LLM only the cleanest top `5–10` chunks."
+  },
+  {
+    "id": "qz-s25-ft-1",
+    "sourceId": "session-25",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Network18 Sales RAG",
+    "scenario": "A sales analyst asks: 'Compare Acme Corp's and Globex's 2025 gross margin.' Your single-shot hybrid search returns 10 chunks about Acme Corp (which has 500 press releases) and 0 chunks about Globex.",
+    "question": "Which advanced retrieval pattern fixes multi-entity starvation cleanly with minimal added latency?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Run **Query Decomposition** to split the question into two parallel sub-queries (one for Acme, one for Globex) with dedicated top-K slots for each entity.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Parallel decomposition guarantees both companies receive evidence slots while adding only ~150 ms for the lightweight split because both searches run concurrently."
+      },
+      {
+        "id": "B",
+        "text": "Run `HyDE` on the original comparison prompt to generate a fake financial table.",
+        "trapLabel": "Trap: Hallucinated Numbers Poison Exact Entity Search",
+        "explanation": "`HyDE` invents plausible-sounding fake numbers and hurts exact entity queries; it also doesn't guarantee equal top-K slots for both companies."
+      },
+      {
+        "id": "C",
+        "text": "Build a full `GraphRAG` knowledge graph over all 100 million documents just to compare two companies' margins.",
+        "trapLabel": "Trap: Heavy Indexing Overkill",
+        "explanation": "`GraphRAG` is built for global multi-hop relationship queries across many entities; a simple two-company lookup only needs parallel decomposition."
+      },
+      {
+        "id": "D",
+        "text": "Run a 10-hop sequential Agentic RAG loop until Globex eventually shows up.",
+        "trapLabel": "Trap: Unbounded Latency & Cost Explosion",
+        "explanation": "Sequential hops multiply latency and LLM calls unnecessarily when both sub-queries are independent and can execute in parallel."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Use **Parallel Query Decomposition** with per-entity top-K slots to stop high-volume entities from starving smaller ones in comparative queries."
+  },
+  {
+    "id": "qz-s25-ft-2",
+    "sourceId": "session-25",
+    "module": "Module 2",
+    "category": "Debugging",
+    "tier": "fast-track",
+    "projectTag": "Network18 Sales RAG",
+    "scenario": "Users report that your RAG assistant gives wrong answers on chained questions like 'Who is the CEO of the startup acquired by Acme in 2024?' because no single chunk mentions both the acquisition and the CEO's name.",
+    "question": "Which pattern solves chained dependencies safely without letting latency spin out of control?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Use **Bounded Multi-Hop / Agentic RAG** (`max_hops = 3`): Hop 1 finds the acquired startup name, an evidence grader sees the CEO is still missing, and Hop 2 searches specifically for that startup's CEO.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Chained facts require sequential discovery (Hop 2 depends on Hop 1's output), and capping loops at `max_hops = 3` keeps latency and cost bounded."
+      },
+      {
+        "id": "B",
+        "text": "Rewrite the system prompt to tell the LLM to think harder about the chunks from Hop 1.",
+        "trapLabel": "Trap: Prompting Cannot Invent Missing Evidence",
+        "explanation": "If the CEO's name was never retrieved in Hop 1, no prompt tweak can extract it—fixing retrieval recall must come first."
+      },
+      {
+        "id": "C",
+        "text": "Stuff all 10 million company documents into a single long-context prompt.",
+        "trapLabel": "Trap: Impossible Corpus Scale for Long-Context",
+        "explanation": "Long-context stuffing works for bounded single documents (< 100K tokens), not multi-million-document enterprise corpora."
+      },
+      {
+        "id": "D",
+        "text": "Lower `top_k` from 10 to 3 so the LLM sees less noise.",
+        "trapLabel": "Trap: Shrinks Recall Even Further",
+        "explanation": "Reducing `top_k` on Hop 1 still never issues the second lookup needed to find the acquired startup's CEO."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Chained dependencies require **Bounded Multi-Hop RAG** (`max_hops <= 3`) paired with an evidence grader that exits as soon as sufficient proof is found."
+  },
+  {
+    "id": "qz-s26-ft-1",
+    "sourceId": "session-26",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Your support copilot sends a 3,500-token system prompt + tool definitions plus 10 retrieved chunks on every turn. An engineer puts `Current timestamp: {now}` on line 1 of the system prompt and places the #1 highest-ranked chunk in the middle of the evidence list.",
+    "question": "Which two Context Engineering fixes immediately improve BOTH prompt caching and factual recall?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Pin unchanging system rules and tool schemas at token 0 (moving timestamps to the user turn) for **prefix caching**, and place top-ranked chunks at the **start and end** of the evidence block to beat 'lost in the middle'.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Prefix caches match byte-for-byte from token 0, and edge-weighted ordering places the strongest proof at the LLM's attention peaks."
+      },
+      {
+        "id": "B",
+        "text": "Keep the timestamp on line 1 so the model stays fresh, and increase retrieved chunks from 10 to 40.",
+        "trapLabel": "Trap: Breaks 100% of Prefix Caching & Worsens Noise",
+        "explanation": "Any dynamic line at token 0 invalidates the entire prefix cache, and dumping 40 chunks worsens 'lost in the middle' and `TTFT`."
+      },
+      {
+        "id": "C",
+        "text": "Delete the output token reserve so all 16,000 tokens can hold retrieved chunks.",
+        "trapLabel": "Trap: Truncates Model Replies Mid-Sentence",
+        "explanation": "Without an explicit output reserve, long prompts leave zero room for the assistant to finish generating its answer."
+      },
+      {
+        "id": "D",
+        "text": "Summarize the system prompt into 10 words and drop tool descriptions.",
+        "trapLabel": "Trap: Breaks Policy & Function Calling Reliability",
+        "explanation": "Stripping clear tool descriptions and policy rules causes hallucinated arguments and unsafe responses."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Use a **static-first prefix layout** (dynamic data at the end) for prompt caching and **edge-weighted ordering** to beat 'lost in the middle'."
+  },
+  {
+    "id": "qz-s26-ft-2",
+    "sourceId": "session-26",
+    "module": "Module 2",
+    "category": "2 AM Failure",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "You enable `JSON Schema` constrained decoding for a refund assistant, so every response parses as valid JSON. However, the model still approves a `$4,500` refund (above your `$500` auto-approval policy) and cites `[Source 7]` when only 4 chunks were retrieved.",
+    "question": "Why did both bugs pass constrained decoding, and how do you fix them cleanly?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Constrained decoding only guarantees valid JSON syntax/types, never business logic or factual truth—pair it with deterministic code validators enforcing policy caps (`<= $500`) and verifying every `[n]` citation exists in `1..len(chunks)`.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "`$4,500` is a valid float and `[7]` is a valid string; deterministic post-generation validators must enforce business rules and real citation IDs."
+      },
+      {
+        "id": "B",
+        "text": "Switch from `JSON Schema` back to plain text prompting so the model writes more freely.",
+        "trapLabel": "Trap: Reintroduces JSON Parse Crashes",
+        "explanation": "Removing constrained decoding breaks syntax reliability without solving either business-rule enforcement or phantom citations."
+      },
+      {
+        "id": "C",
+        "text": "Put the `approve_refund` boolean as the very first JSON field so the model decides faster.",
+        "trapLabel": "Trap: Hurts Reasoning Accuracy",
+        "explanation": "Forcing a boolean decision *before* `reasoning` or `evidence_quotes` reduces accuracy because the model commits before thinking."
+      },
+      {
+        "id": "D",
+        "text": "Raise `temperature` to 1.0 so the model explores more citation numbers.",
+        "trapLabel": "Trap: Increases Hallucinations",
+        "explanation": "Higher temperature adds randomness and makes both fake citations and policy violations worse."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Pair `JSON Schema` constrained decoding (syntax safety) with deterministic backend validation for business limits and real `[n]` citation IDs."
+  },
+  {
+    "id": "qz-s08-ft-1",
+    "sourceId": "session-08",
+    "module": "Module 2",
+    "category": "Security",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Asset Discovery",
+    "scenario": "An enterprise RAG prototype enforces access control by adding `'The user is an intern; do not mention Partner-only slides'` to the system prompt, and shares one tenant-wide semantic cache across all employees at the same company.",
+    "question": "Why does this design fail security review, and what is the Zero-Trust fix?",
+    "options": [
+      {
+        "id": "A",
+        "text": "Prompts are never a security boundary and shared caches leak privileged answers—enforce server-verified `(tenant_id AND allow_groups AND NOT deny_groups)` inside Stage 1 Vector + `BM25` search, and key every cache by `(tenant_id, hash(effective_groups))`.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Unauthorized chunks must never leave the database or hit a cross-role cache; pre-LLM filtering plus ACL-scoped cache keys eliminate both leak paths."
+      },
+      {
+        "id": "B",
+        "text": "Stamp every chunk with individual `user_id` lists instead of groups and keep the prompt rule as backup.",
+        "trapLabel": "Trap: Massive Write Amplification & Still Leaves Cache Open",
+        "explanation": "Individual user lists force rewriting millions of vectors on org changes, and an unscoped semantic cache still leaks CFO/Partner answers."
+      },
+      {
+        "id": "C",
+        "text": "Fetch top 20 global hits first and remove unauthorized Partner slides in Python afterward.",
+        "trapLabel": "Trap: Post-Filter Recall Collapse",
+        "explanation": "Post-filtering starves restricted users with 0 results when most top global hits belong to privileged groups."
+      },
+      {
+        "id": "D",
+        "text": "Make the system prompt stricter in ALL CAPS so the LLM refuses to quote Partner slides.",
+        "trapLabel": "Trap: Prompts Cannot Enforce Security",
+        "explanation": "Once confidential bytes enter the prompt context, simple prompt-injection or summarization requests still leak them."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Prompts are never a security boundary: enforce verified group ACLs (`allow` and `NOT deny`) inside Stage 1 search and scope every cache key by `(tenant_id, effective_groups)`."
+  },
+  {
+    "id": "qz-s08-ft-2",
+    "sourceId": "session-08",
+    "module": "Module 2",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Asset Discovery",
+    "scenario": "Your B2B RAG SaaS hosts 4,900 small startups (~20K vectors each) alongside 10 strictly regulated global banks (~10M vectors each) that require physical isolation and customer-managed encryption keys (`CMEK`).",
+    "question": "Which multi-tenant architecture satisfies bank audits without bankrupting your startup tier?",
+    "options": [
+      {
+        "id": "A",
+        "text": "**Tiered Multi-Tenancy:** pack the 4,900 SMBs into shared HA shards partitioned by `tenant_id`, and provision physically isolated single-tenant VPC clusters with `CMEK` for the 10 regulated banks.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "Tiered tenancy cuts infrastructure cost >99% versus 5,000 dedicated clusters (~$5.6K/mo vs. $1.25M/mo) while giving regulated banks full physical + `CMEK` isolation."
+      },
+      {
+        "id": "B",
+        "text": "Spin up 5,000 separate dedicated HA clusters so every 20-person startup gets the exact same footprint as a bank.",
+        "trapLabel": "Trap: $1.25M+/Month Idle Infrastructure Bill",
+        "explanation": "Dedicated HA clusters for thousands of tiny tenants waste 99% of compute and destroy SaaS unit economics."
+      },
+      {
+        "id": "C",
+        "text": "Create 5,000 separate `HNSW` collections inside one single shared vector database node.",
+        "trapLabel": "Trap: Exhausts RAM & OS File Descriptors",
+        "explanation": "Thousands of separate `HNSW` collections carry per-collection WALs and file handles that crash nodes—and still fail bank physical-isolation audits."
+      },
+      {
+        "id": "D",
+        "text": "Create one duplicate vector index per ACL security group across all 5,000 customers.",
+        "trapLabel": "Trap: Combinatorial Storage Explosion",
+        "explanation": "Overlapping project/role groups duplicate every document dozens of times; use group metadata filters instead."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Use **Tiered Multi-Tenancy**: shared `tenant_id`-partitioned pools for SMBs, dedicated shards for mid-market, and isolated `CMEK` clusters for regulated whales."
   }
 ]
