@@ -1,25 +1,39 @@
-# Content Authoring & Teaching Guidelines (3-Tier Blueprint)
+# Content Authoring & Teaching Guidelines (3-Tier Blueprint v2)
 
-Use this guide whenever authoring or upgrading **Fundamentals (`src/content/fundamentals/fund-XX.md`)** or **Study Sessions (`src/content/sessions/session-XX.md`)**.
+Use this guide together with **`CURRICULUM_SCOPE.md`** whenever authoring or upgrading **Fundamentals (`src/content/fundamentals/fund-XX.md`)** or **Study Sessions (`src/content/sessions/session-XX.md`)**.
+
+> **Golden Rule:** Optimize for **comprehension and calm reading flow**, never maximum information density. If a reader has to re-read a sentence three times to unpack parentheticals and backtick pills, the sentence failed—even if every fact inside it is accurate.
 
 ---
 
-## 1. Core Persona & Teaching Rules
+## 1. Core Persona, Scope & Readability Rules
 
-Write every article for **a beginner who wants to go fast**, using plain, everyday language first while teaching **every technical term by the end**:
+Write every article as a **clear, unhurried senior engineer explaining at a whiteboard to a smart teammate who wants deep intuition fast**:
 
-1. **Start From the Problem, Not a Term:** Open with a concrete scenario where the concept is missing and something visibly hurts. Never open with jargon or textbook definitions.
-2. **Ask 3–5 Guiding Questions & Name It Last:** Walk the reader through 3–5 Socratic steps (`**🤔 Question N: ...**` → short plain answer) so they "discover" the fix before you reveal the official technical name at the end.
-3. **Close the Beginner Section With 3 Explanations:**
-   - **One Line (Explain to a 12-Year-Old):** Everyday words only; zero technical jargon.
-   - **One Paragraph (Explain to a Non-Backend Engineer):** Plain flow with light terms explained inline.
-   - **Engineer Version:** Precise architectural definition using accurate terminology.
-4. **One Running Example Product for Every Number:** Pick **one concrete example product** at the top of the article (for example, *"an internal AI support assistant for a 50,000-employee bank"*) and derive **every single number** across Tiers 1, 2, and 3 from that same product so math compounds logically instead of shifting examples.
-5. **Short Analogies + Where Each Analogy Breaks:** Keep every analogy to **1–2 crisp sentences**, never a sprawling multi-paragraph story. Immediately follow every analogy with a single line starting with `**Where the analogy breaks:**` explaining what the real system does differently.
-6. **Define Every New Term on First Appearance in Each Section:** Define each technical term in plain English the first time it appears in **each tier** (use full plain-language definitions in Tier 1, and brief parenthetical reminders on first appearance in Tiers 2 and 3 so readers jumping directly to Deep Dive or Interview Mode never get lost).
-7. **Never Invent Statistics:** Do not cite unverified percentages or claims like *"80% of teams fail at..."*. Use qualitative wording (*"most teams"*) or explicitly labeled back-of-the-envelope assumptions tied to your running example product.
-8. **Interactive Formula-Synced Calculators (Wherever Applicable):** Whenever the topic has a core mathematical formula with competing constraints (such as compute vs. KV-cache memory, RPM vs. TPM, or shard RAM vs. shard QPS), include a `` ```calculator `` block in Tier 2 whose formulas and defaults match the runnable Python code 1:1 and explicitly highlight **which limit is binding**.
-9. **Zero Placeholders:** Never write `# TODO`, `# ... rest of implementation`, or stub functions.
+1. **Obey `CURRICULUM_SCOPE.md` Strictly (No Scope Creep or Forward Leaks):**
+   - Check the session's **Allowed Prereqs**, **Owns**, and **Explicitly Defers** rows in `CURRICULUM_SCOPE.md` before writing a single word.
+   - Never assume concepts from later weeks. When a deferred topic comes up, mention it in **at most 1 plain sentence** pointing to its home session—never put deferred concepts into Tier 1's Jargon Table or Tier 1's quizzes.
+2. **Start From the Problem, Not a Term:** Open with a concrete, everyday failure scenario on your running example product. Zero jargon or textbook definitions in the opening.
+3. **Teach One Idea at a Time (Tiny Example First, Scale Second):**
+   - Walk through **3–5 bite-sized numbered steps** (`#### 1. ...`, `#### 2. ...`) in plain flowing prose—do **not** hide the core explanation inside collapsed accordions.
+   - Ground every mechanism in a **tiny, countable trace** the reader can picture immediately (e.g., 1 short sentence, 1 document, 3 servers) *before* scaling up to millions of docs or GPU fleets.
+   - Reveal the technical name *after* the intuition clicks.
+4. **Keep the Intro Running Example Light:**
+   - Pick **one concrete example product** for the entire article.
+   - In the top intro blockquote, describe the product in **1 plain sentence with at most 2–3 round numbers and zero unexplained acronyms** (e.g., *"A bank's multilingual AI support assistant handling English and Hindi loan questions."*). Introduce detailed hardware/SLA specs only when you actually need them in Tier 2.
+5. **Readability & Sentence Hygiene:**
+   - **One idea per sentence:** Target an average sentence length under `22` words. Never chain 3+ clauses with em-dashes and semicolons.
+   - **No parenthetical stacking:** At most **1** short parenthetical per paragraph. If something needs explaining, give it its own clean sentence.
+   - **Cognitive Budget for Tier 1:** Introduce **at most `6–8` technical terms** in Tier 1 (`### Jargon Table` capped at `<= 8` rows). Anything deeper belongs in Tier 2 or a later session.
+   - **Backtick Diet (`<= 4` backticks per `100` words):** Use backticks *only* for code identifiers (`top_k`, `efSearch`), CLI flags, short formulas (`R + W > N`), or high-value Active Recall anchors (`< 40ms`, `320 KB/tok`). Write ordinary counts, percentages, and prose numbers (`100 million`, `8 pages`, `12%`, `3 attempts`) in plain text—never wrap every number in backticks!
+6. **Short Analogies + Where Each Analogy Breaks:** Keep every analogy to **1–2 crisp sentences**, immediately followed by a single line starting with `**Where the analogy breaks:**` explaining what the real system does differently.
+7. **Zero Magic Numbers in Tier 2:** Every calculated number in Tier 2 must show a **1-line plain derivation** right beside it. Never drop an unexplained intermediate figure or hidden heuristic.
+8. **Never Invent Statistics:** Do not cite unverified claims like *"80% of teams fail at..."*. Use qualitative wording (*"most teams"*) or explicitly labeled assumptions tied to your running example product.
+9. **Interactive Calculators vs. Worked Pattern Code:**
+   - Follow `CURRICULUM_SCOPE.md`'s **Tier 2 Code / Calc** column.
+   - Include a `` ```calculator `` block only when competing quantitative limits are central to the topic (and keep defaults + formulas synced 1:1 with the runnable Python snippet).
+   - For conceptual/pattern topics, show a concrete **before/after worked example** plus clean runnable Python demonstrating the pattern.
+10. **Readable, Zero-Placeholder Python (`25–65` lines):** Never write `# TODO` or stub functions, and **never** cram multiple statements onto one line with semicolons (`a = 1; b = 2`) just to save lines.
 
 ### Reference Projects (Select Only 1–2 Relevant Per Article for Tier 3)
 
@@ -33,79 +47,85 @@ Write every article for **a beginner who wants to go fast**, using plain, everyd
 
 **Data Scientist | Network18 | June 2023 – July 2025**
 * **Real-Time Financial News Intelligence Pipeline** *(Hugging Face Transformers, Vertex AI Auto Scheduler, BeautifulSoup, BigQuery, Power BI, Python)*
-  * *Architecture:* Automated scraping and NLP pipeline ingesting `600+` articles daily from `12+` sources on an hourly schedule, extracting financial entities via a multilingual Transformer NER model (`80–90%` F1-score) with parallel processing and post-NER deduplication into BigQuery.
+  * *Architecture:* Automated scraping and NLP pipeline ingesting 600+ articles daily from 12+ sources on an hourly schedule, extracting financial entities via a multilingual Transformer NER model (80–90% F1-score) with parallel processing and post-NER deduplication into BigQuery.
   * *Best fit for:* Batch vs. stream scheduling, burst worker sizing, multilingual token economics, encoder vs. decoder latency, and OLAP storage.
 * **AI Video Repurposing Engine** *(Gemini API, Prompt Engineering, FastAPI, moviepy, Docker, Google Cloud Run, Streamlit)*
-  * *Architecture:* Containerized LLM video processing pipeline on Cloud Run that analyzes long-form video, selects high-value segments (`~84%` precision), and cuts clips automatically—reducing manual editing effort by `~85%`.
+  * *Architecture:* Containerized LLM video processing pipeline on Cloud Run that analyzes long-form video, selects high-value segments (~84% precision), and cuts clips automatically—reducing manual editing effort by ~85%.
   * *Best fit for:* Long-running async jobs, claim-check pattern, Cloud Run cold starts/autoscaling, and multimodal token budgeting.
 * **Sales Intelligence RAG Platform** *(RAG, Web Scraping, Gemini, Streamlit, Docker, Cloud Run)*
   * *Architecture:* GenAI market intelligence tool combining live web scraping, PDF RAG chat, and financial summarization integrated into the internal CMS portal, cutting pre-call research from hours to minutes.
   * *Best fit for:* Low-latency RAG retrieval, singleflight coalescing, prompt prefix caching, and context-window management.
 * **Enterprise Reporting Automation Pipeline** *(PySpark, Microsoft Fabric, BigQuery, Vertex AI, Selenium, BeautifulSoup, pywinauto)*
-  * *Architecture:* End-to-end distributed data pipelines automating cross-department advertiser analysis, opportunity tracking, and KPI dashboards—saving `3,500+` man-hours annually.
+  * *Architecture:* End-to-end distributed data pipelines automating cross-department advertiser analysis, opportunity tracking, and KPI dashboards—saving 3,500+ man-hours annually.
   * *Best fit for:* Distributed partitioning, shuffle bottlenecks, fault-tolerant ETL, and warehouse schema design.
 
 ---
 
 ## 2. Standard 3-Tier Article Structure
 
-Every Fundamental (`fund-XX.md`) or Session (`session-XX.md`) follows this exact **3-Tier structure**, mapping directly to the portal's **Blue / Teal / Purple** Reading Path Bar and left-side headings outline.
+Every Fundamental (`fund-XX.md`) or Session (`session-XX.md`) follows this **3-Tier structure**, mapping directly to the portal's **Blue / Teal / Purple** Reading Path Bar on both Web and Android.
 
 ### Header: Title & Intro Callout (`> Blockquote`)
-* Start with `# Title` (note: the web reader renders the page title separately, so follow `# Title` immediately with a `>` blockquote).
-* Inside the `>` blockquote, include **3 crisp bullets**:
-  * **Prerequisites:** `2–3` foundational ideas, each with a 1-line plain reminder.
+* Start with `# Title`, followed immediately by a `>` blockquote with **3 crisp bullets**:
+  * **Prerequisites:** 2–3 foundational ideas strictly from **earlier** weeks/sessions, each with a 1-line plain reminder.
   * **Plain-English Core:** What this topic solves in one jargon-free sentence.
-  * **Running Example Product:** The single product used for every number in the article.
+  * **Running Example Product:** One plain sentence introducing the product (max 2–3 simple numbers, zero acronyms).
 
 ---
 
 ### Tier 1 · Fast Track (~10 min · Blue)
 Use H2 heading: `## Tier 1 · Fast Track: <Short Topic Name>`
 
-1. **Beginner Explanation (MUST stay under `900` words total, excluding the Jargon Table):**
-   * `### The Problem` — Plain-English story showing why the naive approach hurts on your running example product. No technical jargon yet.
-   * `### Socratic Ladder: Discovering <Concept>` — `3–5` bold guiding questions (`**🤔 Question 1: ...**`) followed by short plain answers.
-   * `### Naming What You Just Invented` — Reveal the official technical terms mapped back to the steps the reader just discovered.
-2. **`### Jargon Table`** — Placed immediately after `### Naming What You Just Invented` (and **before** `Explain It in Layers`, `3-Point Recap`, `Quick Check`, and `Visual Blueprint`) so every technical term and acronym is defined upfront. This table also powers the reader's inline hover/tap glossary tooltips. Every acronym or technical term used in `Explain It in Layers` (including `Engineer Version`), `3-Point Recap`, `Visual Blueprint`, or `60-Second Rapid Fire` **must** appear in this table or be defined inline on first appearance:
+Goal: A reader with zero prior exposure to this topic finishes Tier 1 with a **rock-solid mental model** and zero overwhelm (`700–1,400` words total for the prose before `### 3-Point Recap`).
+
+1. **`### The Problem`** — 1–2 short, plain-English paragraphs showing what visibly breaks with the naive approach on your running example product. Zero technical jargon.
+2. **`### How It Works: Step by Step`** — **3 to 5 numbered subsections** (`#### 1. ...` through `#### 5. ...`), ~120–180 words each:
+   * Start each step with the simple problem or question it solves.
+   * Show one **tiny concrete example** (a short sentence, 1 page, 3 items) so the reader can trace it mentally.
+   * Name the official technical term naturally at the end of the step once the idea is clear.
+   * Keep paragraphs short (2–4 sentences max) and spacious.
+3. **`### Visual Blueprint`** — Short numbered trace (`1 → N`) directly above one clean `mermaid` diagram (`5–8` nodes max, `flowchart TD` or `flowchart LR`), using only concepts already taught in Tier 1.
+4. **`### Jargon Table`** — **Maximum `6–8` rows** (strictly the core terms introduced in Tier 1). Powers inline hover/tap glossary tooltips across Web and Android:
    ```markdown
    | Plain-English Idea | Technical Term | 1-Line Definition |
    | :--- | :--- | :--- |
    ```
-3. **`### Explain It in Layers`** — Three bullets:
-   * `- **One Line (Explain to a 12-Year-Old):** ...`
-   * `- **One Paragraph (Explain to a Non-Backend Engineer):** ...`
-   * `- **Engineer Version:** ...`
-4. **`### 3-Point Recap`** — Exactly `3` crisp bullet points summarizing the core takeaway.
-5. **`### Quick Check (2 Questions)`** — Include the interactive fenced block so the portal embeds the 2 Fast-Track questions inline with immediate per-option feedback and trap labels (backed by `src/data/quizzes.json` with `"tier": "fast-track"`):
+5. **`### Explain It in Layers`** — Renders as one compact tabbed switcher (keep each tab crisp—never a 100-word wall of clauses!):
+   * `- **One Line (Explain to a 12-Year-Old):**` 1 plain sentence, zero jargon.
+   * `- **One Paragraph (Explain to a Non-Backend Engineer):**` 2–3 calm plain sentences.
+   * `- **Engineer Version:**` 2 crisp, accurate sentences using only terms defined in this article.
+6. **`### 3-Point Recap`** — Exactly `3` short, memorable bullet takeaways.
+7. **`### Quick Check (2 Questions)`** — Inline interactive quiz block backed by `src/data/quizzes.json` (`"tier": "fast-track"`). **Zero forward leaks:** Both questions MUST be 100% answerable using only Tier 1!
    ````markdown
    ```quiz-check
    count: 2
    ```
    ````
-6. **`### Visual Blueprint`** — Numbered steps (`1 → N`) directly above one clean `mermaid` diagram (`flowchart TD` or `flowchart LR`), using only concepts already introduced in Tier 1.
-7. **`### 60-Second Rapid Fire`** — Exactly `3` ultra-short Q&As (`- **Q: ...**` / `  - **A:** ...`) to lock in retention before moving on.
 
 ---
 
-### Tier 2 · Deep Dive (Optional, ~15–20 min · Teal)
+### Tier 2 · Deep Dive (Optional, ~15 min · Teal)
 Use H2 heading: `## Tier 2 · Deep Dive: <Short Topic Name>`
 
-Remember: define any technical term briefly on first appearance inside Tier 2 for readers who jump straight here.
+Goal: Explain **how the mechanics and numbers actually work in production**, starting from 1 unit and scaling up cleanly. Briefly remind any Tier 1 term on first appearance in Tier 2 for readers who jump straight here.
 
-1. **`### The Numbers Behind Each Step`** — Walk through the mechanics and step-by-step math using **only the running example product**. Every concept uses a **short analogy (1–2 sentences)** followed immediately by `**Where the analogy breaks:** ...`. Include a brief timestamped trace if helpful to illustrate race conditions or burst failures.
-2. **`### Live Calculator`** *(include wherever math/trade-off sizing applies)* — Embed the formula-synced calculator card:
+1. **`### Mechanics & Numbers Behind Each Step`** — 2 to 4 clearly numbered deep-dive sections:
+   * Each core idea gets a **1–2 sentence analogy** followed immediately by `**Where the analogy breaks:** ...`.
+   * Always work through **1 request / 1 document** first before multiplying to fleet scale.
+   * Show a **1-line derivation** for every calculated number—never drop unexplained intermediate values.
+   * Include concrete before/after worked examples (e.g., actual text split, actual version swap) where helpful.
+2. **`### Live Calculator`** *(include when specified in `CURRICULUM_SCOPE.md`)* — Embed the formula-synced calculator card:
    ````markdown
    ```calculator
    id: <calculator-id>
    ```
    ````
-3. **`### Trade-Off Table`** — Markdown table comparing design choices with **`When to Pick / Winner`** and **`Watch Out For (The Trap)`** columns.
-4. **`### Production Failure Stories`** — Exactly `2` production failures (`#### Failure 1: ...`, `#### Failure 2: ...`), each structured with:
-   * What happens in production (concrete numbers on the running example product or realistic incident).
-   * **Detection:** Exact metrics/alerts that catch it.
-   * **Fixes:** Actionable engineering mitigations.
-5. **`### Complete Runnable Code (Python)`** — **Between `25` and `45` lines** (strictly verified by the audit script). Zero placeholders, runnable standalone with `python3`, heavy inline comments explaining *why*, and **exact formula + default parity** with the Live Calculator above.
+3. **`### Trade-Off Table`** — Crisp Markdown table comparing 4–5 design options with **`When to Pick / Winner`** and **`Watch Out For (The Trap)`** columns. Keep cells scannable (1–2 short clauses each).
+4. **`### Production Failure Stories`** — Exactly `2` realistic incidents (`#### Failure 1: ...`, `#### Failure 2: ...`), each with:
+   * What breaks and why (clear cause → effect).
+   * **Detection:** Exact signals/alerts that catch it.
+   * **Fixes:** 2 actionable engineering fixes.
+5. **`### Complete Runnable Code (Python)`** — **`25` to `65` lines** of clean, idiomatic, standalone Python (`python3`-runnable, zero placeholders, **one statement per line—no semicolon cramming**). Matches the Live Calculator 1:1 when a calculator is present, or demonstrates the core production pattern cleanly.
 
 ---
 
@@ -113,13 +133,14 @@ Remember: define any technical term briefly on first appearance inside Tier 2 fo
 Use H2 heading: `## Tier 3 · Interview Mode: <Short Topic Name>`
 
 1. **`### Why Interviewers Care`** — Open with a `>` blockquote containing:
-   * **Why Interviewers Care:** What signal separates a senior/staff candidate here.
+   * **Why Interviewers Care:** What signal separates a strong senior candidate here.
    * **The 10-Second Mental Model:** One memorable sentence to anchor under pressure.
-2. **`### Real-World Project Tie-Ins`** — `1–2` genuinely relevant Deloitte or Network18 projects explaining how the exact pattern operated in production and how to defend it at `100×` scale.
+2. **`### Real-World Project Tie-Ins`** — `1–2` genuinely relevant Deloitte or Network18 projects explaining how this exact pattern operated in production and how to defend it at 100× scale.
 3. **3 Practice Questions (`### Q1: ...`, `### Q2: ...`, `### Q3: ...`)** — 1 foundational, 1 failure/edge-case, 1 AI-scale trade-off. Each formatted as:
    * `- **What the interviewer is testing:**` 1 sentence on the hidden signal.
-   * `- **How to answer simply:**` followed by a `> "..."` blockquote written in natural spoken English ready to say aloud.
-   * `- **Likely Follow-Up Probe:**` the double-click question + crisp 2-sentence answer.
+   * `- **How to answer simply:**` followed by a `> "..."` blockquote in natural spoken English ready to say aloud.
+   * `- **Likely Follow-Up Probe:**` the double-click question + a crisp 2-sentence answer.
+4. **`### 60-Second Rapid Fire`** — Exactly `3` lightning Q&As (`- **Q: ...**` / `  - **A:** ...`) for fast pre-interview recall.
 
 ---
 
@@ -127,13 +148,16 @@ Use H2 heading: `## Tier 3 · Interview Mode: <Short Topic Name>`
 
 1. **Mermaid Diagrams (`MermaidDiagram.tsx` & Android `WebView`):**
    * Use only `flowchart TD` or `flowchart LR`.
+   * Keep Tier 1 diagrams clean (`5–8` nodes max).
    * **Always wrap node labels in double quotes** if they contain parentheses, slashes, colons, or `\n`:
-     * Good: `NodeA["1. Prefill\nCompute-Bound"]`
-     * Bad: `NodeA[1. Prefill (Compute-Bound)]`
+     * Good: `NodeA["1. Prefill\nRead Prompt in Parallel"]`
+     * Bad: `NodeA[1. Prefill (Parallel)]`
    * **Never use parentheses inside edge labels (`|...|`):** Use hyphens instead (`|Step 1 - Sync Write|`).
-2. **Inline Code & Pills:** Wrap config keys, formulas, latencies, and commands in single backticks (e.g. `` `TTFT` ``, `` `R + W > N` ``, `` `SET NX EX` ``) so Active Recall cloze mode can mask them cleanly.
-3. **Automated Audit:** Before committing any migrated article, run:
+2. **Inline Code & Pills (Backtick Diet):**
+   * Target **`<= 4` backticks per `100` words** across prose.
+   * Wrap real technical identifiers, formulas, CLI flags, and key numeric anchors (`TTFT`, `top_k`, `R + W > N`, `< 40ms`) in backticks; leave everyday counts and percentages (`100 million`, `3 retries`, `12%`) as clean plain text.
+3. **Automated Audit:** Before committing any article, run:
    ```bash
-   node scripts/audit-articles.mjs src/content/fundamentals/fund-XX.md
+   node scripts/audit-articles.mjs src/content/sessions/session-XX.md
    ```
-   Confirm `0` errors: beginner explanation `< 900` words, code block `25–45` lines, all 3 tiers present, `2` Fast-Track quiz questions in `src/data/quizzes.json` with `"tier": "fast-track"`, and Python snippet executes cleanly with `python3`.
+   Confirm `0` errors: Tier 1 beginner prose under `1,500` words, Jargon Table `<= 8` rows (warning > 8, error > 10 for new v2 articles), backtick density clean, Python snippet `25–65` lines with no semicolon-crammed lines and executes cleanly with `python3`, all 3 tiers in monotonic order, and 2 Tier 1-aligned `"tier": "fast-track"` quiz questions in `src/data/quizzes.json`.

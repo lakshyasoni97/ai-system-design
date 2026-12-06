@@ -503,8 +503,8 @@ export default function MarkdownArticle({
     [quizzes]
   );
 
-  const markdownComponents = useMemo<Components>(
-    () => ({
+  const createMarkdownComponents = useCallback(
+    (seenGlossaryTerms: Set<string>): Components => ({
       h1: () => null,
       h2: ({ children }) => (
         <h2
@@ -535,7 +535,7 @@ export default function MarkdownArticle({
         const annotated = annotateGlossaryNodes(
           children,
           glossaryIndex,
-          new Set<string>(),
+          seenGlossaryTerms,
           "p"
         );
         const body = bionicReading ? applyBionicNodes(annotated, "p") : annotated;
@@ -566,7 +566,7 @@ export default function MarkdownArticle({
         const annotated = annotateGlossaryNodes(
           children,
           glossaryIndex,
-          new Set<string>(),
+          seenGlossaryTerms,
           "li"
         );
         return (
@@ -596,7 +596,7 @@ export default function MarkdownArticle({
       ),
       td: ({ children }) => (
         <td className="px-3.5 py-2.5 sm:px-4 sm:py-3 text-xs sm:text-sm text-foreground/90 leading-relaxed">
-          {annotateGlossaryNodes(children, glossaryIndex, new Set<string>(), "td")}
+          {annotateGlossaryNodes(children, glossaryIndex, seenGlossaryTerms, "td")}
         </td>
       ),
       code: ({ className, children, ...props }) => {
@@ -646,12 +646,16 @@ export default function MarkdownArticle({
   );
 
   const renderMarkdown = useCallback(
-    (md: string) => (
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-        {md}
-      </ReactMarkdown>
-    ),
-    [markdownComponents]
+    (md: string) => {
+      const seenGlossaryTerms = new Set<string>();
+      const components = createMarkdownComponents(seenGlossaryTerms);
+      return (
+        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+          {md}
+        </ReactMarkdown>
+      );
+    },
+    [createMarkdownComponents]
   );
 
   const visibleSections = useMemo(() => {

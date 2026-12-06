@@ -1761,11 +1761,49 @@
     "takeaway": "Private data + untrusted content + external egress = Lethal Trifecta. Break a leg in code (egress allowlists, least-privilege tokens, HITL) because prompts are never a security boundary."
   },
   {
+    "id": "qz-s21-ft-1",
+    "sourceId": "session-21",
+    "module": "Module 4",
+    "category": "Architecture",
+    "tier": "fast-track",
+    "projectTag": "Deloitte Multi-Agent",
+    "scenario": "Employees using your bank AI copilot paste 10-page loan clauses and wait 4 seconds before the very first word appears, even though once streaming starts the words glide out smoothly at 25 ms per token.",
+    "question": "Which inference phase is causing the 4-second delay, and why is it different from writing the reply?",
+    "options": [
+      {
+        "id": "A",
+        "text": "The **Prefill** phase (reading all prompt tokens in parallel, compute-bound, sets `TTFT`) is slow on the long prompt, whereas **Decode** (writing one token per step, memory-bandwidth-bound, sets `TPOT`) is already healthy.",
+        "trapLabel": "Optimal Trade-Off",
+        "explanation": "A 4-second wait before word #1 is a `TTFT` bottleneck caused by heavy Prefill compute on long inputs; 25 ms per token shows the memory-bound Decode loop is already fast."
+      },
+      {
+        "id": "B",
+        "text": "The **Decode** loop is stalling because the model has to guess the first 10 pages one word at a time.",
+        "trapLabel": "Trap: Confuses Prefill With Decode",
+        "explanation": "All input prompt tokens already exist when the user hits Send, so the GPU reads them in parallel during Prefill—not one by one."
+      },
+      {
+        "id": "C",
+        "text": "The `temperature` sampler is set too high, forcing the GPU to re-read the prompt 10 times before printing word #1.",
+        "trapLabel": "Trap: Sampling Only Picks One Token Per Step",
+        "explanation": "Sampling (`temperature` / `top_p`) only chooses the next token from final probabilities at the end of a step and does not re-read the prompt."
+      },
+      {
+        "id": "D",
+        "text": "The GPU ran out of `KV Cache` memory before reading word #1, so switching to a larger batch size will cut wait time for word #1.",
+        "trapLabel": "Trap: Larger Batches Do Not Speed Up Long Prefill",
+        "explanation": "Adding more users into the same batch increases compute contention and `KV Cache` usage rather than shrinking a long prompt's Prefill time."
+      }
+    ],
+    "correctOptionId": "A",
+    "takeaway": "Long waits before word #1 (`TTFT`) come from compute-bound **Prefill** on large inputs; slow word-by-word streaming (`TPOT`) comes from memory-bandwidth-bound **Decode**."
+  },
+  {
     "id": "qz-s21-1",
     "sourceId": "session-21",
     "module": "Module 4",
     "category": "2 AM Failure",
-    "tier": "fast-track",
+    "tier": "deep-dive",
     "projectTag": "Deloitte Multi-Agent",
     "scenario": "Your self-hosted Llama-3-70B FP8 cluster (`2 × H100` replicas) serves interactive support chats at `28ms` P50 TPOT. When a new 'Analyze Full Audit Log' feature launches (`60,000` input tokens, `150` output tokens), live chat users experience jarring `2.1-second` mid-sentence freezes even though average GPU memory is at `62%`.",
     "question": "Which hardware bottleneck caused the mid-sentence freeze, and what is the lowest-cost immediate mitigation?",

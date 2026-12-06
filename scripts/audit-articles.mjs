@@ -181,6 +181,17 @@ function auditFile(filePath, quizzesBySource) {
 
   let beginnerWords = 0;
   let codeLinesCount = 0;
+  let jargonRowsCount = 0;
+
+  // Measure backtick density in prose (excluding fenced code blocks)
+  const proseWithoutFences = raw.replace(/```[\s\S]*?```/g, " ");
+  const totalProseWords = Math.max(1, countWords(proseWithoutFences));
+  const inlineBackticks = (proseWithoutFences.match(/`[^`\n]+`/g) || []).length;
+  const backticksPer100 = Number(((inlineBackticks / totalProseWords) * 100).toFixed(1));
+
+  const isV2StepByStep = Boolean(
+    tier1 && /###\s+How\s+It\s+Works\b/i.test(tier1.body)
+  );
 
   if (tier1) {
     const recapMatch = tier1.body.match(/^###\s+3-Point\s+Recap\b/im);
@@ -188,23 +199,40 @@ function auditFile(filePath, quizzesBySource) {
       errors.push("Tier 1 missing `### 3-Point Recap`");
     } else {
       const beginnerPart = tier1.body.slice(0, recapMatch.index);
-      const beginnerProse = beginnerPart.replace(
-        /###\s+Jargon\s+Table[\s\S]*?(?=\n###\s+|$)/i,
-        ""
-      );
+      const beginnerProse = beginnerPart
+        .replace(/###\s+Jargon\s+Table[\s\S]*?(?=\n###\s+|$)/i, "")
+        .replace(/###\s+Visual\s+Blueprint[\s\S]*?(?=\n###\s+|$)/i, "");
       beginnerWords = countWords(beginnerProse);
-      if (beginnerWords >= 900) {
-        errors.push(`Tier 1 beginner explanation has ${beginnerWords} words (must be < 900)`);
+
+      if (isV2StepByStep) {
+        if (beginnerWords > 1500) {
+          errors.push(`Tier 1 beginner explanation has ${beginnerWords} words (must be <= 1500)`);
+        }
+        const howItWorksMatch = beginnerPart.match(
+          /###\s+How\s+It\s+Works[\s\S]*?(?=\n###\s+|$)/i
+        );
+        const stepHeadings = howItWorksMatch
+          ? (howItWorksMatch[0].match(/^####\s+/gm) || []).length
+          : 0;
+        if (stepHeadings < 3 || stepHeadings > 5) {
+          errors.push(
+            `Tier 1 '### How It Works' should have 3-5 numbered '####' steps, found ${stepHeadings}`
+          );
+        }
+      } else {
+        // Legacy v1 Socratic format compatibility
+        if (beginnerWords >= 900) {
+          errors.push(`Tier 1 beginner explanation has ${beginnerWords} words (must be < 900)`);
+        }
+        const socraticQs = (beginnerPart.match(/^\*\*🤔/gm) || []).length;
+        if (socraticQs < 3 || socraticQs > 5) {
+          errors.push(`Tier 1 should have 3-5 Socratic questions (**🤔 ...), found ${socraticQs}`);
+        }
+        if (!/###\s+Naming What You Just Invented/i.test(beginnerPart)) {
+          errors.push("Tier 1 missing `### Naming What You Just Invented`");
+        }
       }
 
-      const socraticQs = (beginnerPart.match(/^\*\*🤔/gm) || []).length;
-      if (socraticQs < 3 || socraticQs > 5) {
-        errors.push(`Tier 1 should have 3-5 Socratic questions (**🤔 ...), found ${socraticQs}`);
-      }
-
-      if (!/###\s+Naming What You Just Invented/i.test(beginnerPart)) {
-        errors.push("Tier 1 missing `### Naming What You Just Invented`");
-      }
       if (!/###\s+Explain It in Layers/i.test(beginnerPart)) {
         errors.push("Tier 1 missing `### Explain It in Layers`");
       } else {
@@ -254,27 +282,48 @@ function auditFile(filePath, quizzesBySource) {
       }
     }
 
-    const jargonIdx = tier1.body.search(/###\s+Jargon\s+Table/i);
-    const blueprintIdx = tier1.body.search(/###\s+Visual\s+Blueprint/i);
-    if (jargonIdx === -1) {
+    const jargonSection = tier1.body.match(/###\s+Jargon\s+Table[\s\S]*?(?=\n###\s+|$)/i);
+    if (!jargonSection) {
       errors.push("Tier 1 missing `### Jargon Table`");
-    } else if (blueprintIdx !== -1 && jargonIdx > blueprintIdx) {
-      const msg = "Tier 1 `### Jargon Table` should appear before `### Visual Blueprint`";
-      if (rel.startsWith("src/content/sessions/")) {
-        errors.push(msg);
-      } else {
-        warnings.push(msg);
+    } else {
+      const tableLines = jargonSection[0]
+        .split("\n")
+        .filter((l) => l.trim().startsWith("|"));
+      jargonRowsCount = Math.max(0, tableLines.length - 2);
+      if (isV2StepByStep && jargonRowsCount > 10) {
+        errors.push(
+          `Tier 1 Jargon Table has ${jargonRowsCount} rows (v2 cognitive cap is <= 8, hard max 10)`
+        );
+      } else if (isV2StepByStep && jargonRowsCount > 8) {
+        warnings.push(
+          `Tier 1 Jargon Table has ${jargonRowsCount} rows (target <= 8 for fast comprehension)`
+        );
       }
     }
 
-    const rapidMatch = tier1.body.match(/###\s+60-Second\s+Rapid\s+Fire[\s\S]*?(?=\n###\s+|$)/i);
-    if (!rapidMatch) {
-      errors.push("Tier 1 missing `### 60-Second Rapid Fire`");
+    // Rapid Fire may live in Tier 1 (legacy v1) or Tier 3 (v2)
+    const rapidSource =
+      tier1.body.match(/###\s+60-Second\s+Rapid\s+Fire[\s\S]*?(?=\n###\s+|$)/i) ||
+      (tier3 && tier3.body.match(/###\s+60-Second\s+Rapid\s+Fire[\s\S]*?(?=\n###\s+|$)/i));
+    if (!rapidSource) {
+      errors.push("Article missing `### 60-Second Rapid Fire` (in Tier 1 or Tier 3)");
     } else {
-      const qCount = (rapidMatch[0].match(/^-\s+\*\*Q:/gm) || []).length;
+      const qCount = (rapidSource[0].match(/^-\s+\*\*Q:/gm) || []).length;
       if (qCount !== 3) {
         errors.push(`Rapid Fire should have 3 questions, found ${qCount}`);
       }
+    }
+  }
+
+  if (isV2StepByStep) {
+    if (backticksPer100 > 6.5) {
+      errors.push(
+        `Backtick density is ${backticksPer100}/100w (must be <= 6.5; target <= 4.0 for clean reading)`
+      );
+    } else if (backticksPer100 > 4.5) {
+      warnings.push(
+        `Backtick density is ${backticksPer100}/100w (target <= 4.0 — avoid wrapping ordinary prose numbers in backticks)`
+      );
     }
   }
 
@@ -301,11 +350,20 @@ function auditFile(filePath, quizzesBySource) {
     } else {
       const code = codeMatches[0][1].replace(/\n$/, "");
       codeLinesCount = code.split("\n").length;
-      if (codeLinesCount < 25 || codeLinesCount > 45) {
-        errors.push(`Tier 2 Python code must be 25-45 lines, found ${codeLinesCount}`);
+      const maxCodeLines = isV2StepByStep ? 65 : 45;
+      if (codeLinesCount < 25 || codeLinesCount > maxCodeLines) {
+        errors.push(`Tier 2 Python code must be 25-${maxCodeLines} lines, found ${codeLinesCount}`);
       }
       if (/TODO|FIXME|rest of implementation|\.\.\.\s*$/im.test(code)) {
         errors.push("Tier 2 Python code contains placeholder text (TODO/...)");
+      }
+      if (isV2StepByStep) {
+        const semiLines = code
+          .split("\n")
+          .filter((l) => !l.trim().startsWith("#") && /;\s*[a-zA-Z_]/.test(l));
+        if (semiLines.length > 0) {
+          errors.push("Tier 2 Python code crams multiple statements on one line with `;` — write one statement per line");
+        }
       }
     }
   }
@@ -338,6 +396,8 @@ function auditFile(filePath, quizzesBySource) {
     stats: {
       beginnerWords,
       codeLinesCount,
+      jargonRowsCount,
+      backticksPer100,
       minutes: { fastTrack: m1, deepDive: m2, interview: m3, total: m1 + m2 + m3 },
     },
   };
@@ -361,10 +421,10 @@ if (files.length === 0) {
 let failed = false;
 for (const file of files) {
   const res = auditFile(file, quizzesBySource);
-  const { beginnerWords, codeLinesCount, minutes } = res.stats;
+  const { beginnerWords, codeLinesCount, jargonRowsCount, backticksPer100, minutes } = res.stats;
   const status = res.errors.length === 0 ? "PASS" : "FAIL";
   console.log(
-    `[${status}] ${res.rel} | beginner=${beginnerWords}w | code=${codeLinesCount}L | time=${minutes.fastTrack}m/${minutes.deepDive}m/${minutes.interview}m (total ${minutes.total}m)`
+    `[${status}] ${res.rel} | beginner=${beginnerWords}w | jargon=${jargonRowsCount} | bt/100w=${backticksPer100} | code=${codeLinesCount}L | time=${minutes.fastTrack}m/${minutes.deepDive}m/${minutes.interview}m (total ${minutes.total}m)`
   );
   for (const w of res.warnings) console.log(`  WARN: ${w}`);
   for (const e of res.errors) {

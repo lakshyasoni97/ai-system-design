@@ -1,11 +1,11 @@
 # Document Parsing & Ingestion Pipelines at Scale
 
 > - **Prerequisites:**
->   - **Message Queues, Idempotency & Dead Letter Queues (`fund-04`):** Decouple slow background processing with queues, deduplicate retries using unique version keys, and isolate crash-inducing inputs after bounded attempts.
->   - **Object Storage & Claim-Check (`fund-03`, `fund-04`):** Keep multi-megabyte raw files in cheap cloud storage (`GCS`/`S3`) and pass only lightweight file URIs across queue messages.
->   - **Multimodal Token & Compute Cost (`session-21`):** Running a Vision-Language Model on a page costs `~50–200×` more compute than reading native embedded text, so routing every page blindly breaks backfill budgets.
-> - **Plain-English Core:** Before an AI assistant can answer questions across 100 million messy files, an ingestion factory must extract clean text, tables, and charts cheaply, strip duplicates and sensitive secrets, record access permissions, and keep the search index fresh when documents change or get deleted.
-> - **Running Example Product:** **Enterprise Legal & Slide Knowledge Hub** (`100M` mixed documents averaging `8` pages each: `60%` native text PDFs, `25%` scanned PDFs needing OCR, `10%` complex multi-column layouts/tables, `5%` slide decks/charts needing VLM parsing; `12%` near-duplicate rate caught by `MinHash`/`SimHash`; `200,000` daily updates + `2%` daily deletes; `72-hour` backfill target).
+>   - **Queues, Idempotency & Dead Letter Queues (`fund-04`):** Decouple slow jobs with queues, make retries safe with version keys, and move repeat crashers into a side quarantine bin.
+>   - **Object Storage & Claim-Check (`fund-03`, `fund-04`):** Keep large raw files in cheap cloud storage (`GCS` / `S3`) and send only small file links over your queue.
+>   - **Tokens & Model Cost (`session-21`):** Sending images to a Vision-Language Model uses far more compute and money than reading native digital text, so routing every page blindly breaks budgets.
+> - **Plain-English Core:** Before an AI assistant can search millions of company files, an ingestion pipeline must extract clean text, tables, and charts cheaply, drop duplicates, swap updated versions cleanly, hide deleted files fast, and quarantine broken documents.
+> - **Running Example Product:** An enterprise legal and slide knowledge hub indexing 100 million mixed company PDFs, scanned contracts, financial tables, and presentation decks.
 
 ---
 
@@ -13,69 +13,114 @@
 
 ### The Problem
 
-You are building an **Enterprise Legal & Slide Knowledge Hub** across **`100M` mixed company files** averaging `8` pages each (`800M` pages total) under a **`72-hour` load deadline**, plus **`200,000` daily updates and `2%` daily deletions**. Your archive mixes typed legal PDFs (`60%`), scanned contracts (`25%`), multi-column financial tables (`10%`), and slide decks full of charts (`5%`).
+Your company wants an AI assistant that can answer questions across 100 million internal files: typed legal PDFs, scanned wet-signed contracts, multi-column financial tables, and slide decks full of charts.
 
-A quick text-reading script works on clean typed pages, then fails everywhere: scanned contracts come out blank, two-column tables scramble numbers, slide charts vanish, `12%` near-identical copies bloat storage, private secrets leak into search, deleted memos keep appearing, and one corrupt file crashes every worker on repeat.
+You start with a simple Python PDF text reader. On clean typed pages it finishes in milliseconds. Then real company data arrives, and everything breaks at once:
 
-### Socratic Ladder: Discovering Scalable Document Ingestion
+- Scanned contracts come out completely blank—with zero error thrown.
+- Two-column financial tables scramble numbers across columns and silently drop negative parentheses.
+- Slide charts vanish into thin air.
+- Twelve percent of the archive is near-identical copies of the same boilerplate deck.
+- When Legal deletes a confidential memo, old search hits keep showing up; and when one corrupted blueprint crashes a worker out of memory, the queue hands that exact file to every healthy server until the entire pipeline stalls.
 
-**🤔 Question 1: Reading all 800 million pages as pictures with a visual AI handles scans, tables, and charts cleanly. Why not do that everywhere?**
-At `$0.25 per 1,000 pages`, feeding all `800M` pages to a visual AI costs **`$200,000`**, even though `60%` are plain typed pages a free CPU reader finishes in milliseconds! Inspect each page cheaply first and route by difficulty: read typed streams directly, run optical reading on `25%` scans, use structure readers on `10%` multi-column tables (keeping rows and columns intact), and send *only* the `5%` slides and charts to the visual AI (`$8,800` after filtering duplicates).
-→ **Route pages by complexity** and represent tables and charts in structured form.
+### How It Works: Step by Step
 
-**🤔 Question 2: Twelve percent of files are near-identical copies or revised slide decks, and some hold personal numbers or restricted folders. How do you stop bloat and leaks?**
-Compute a fuzzy word fingerprint per document to drop near-duplicates before indexing, scrub personal numbers and API keys *before* storing searchable text, and record who may open each file at ingest time. For revised decks, fingerprint each page separately so fixing one slide only re-reads that slide.
-→ **Deduplicate, mask secrets, and capture permissions** before text enters search.
+#### 1. Route Every Page to the Cheapest Reader That Can Handle It
 
-**🤔 Question 3: Legal deletes a confidential memo at noon, or shrinks a 30-page contract down to 22 pages. How do you hide deleted or leftover old pages?**
-Overwriting slots `1–22` in place leaves old chunks `23–30` alive forever as ghost answers! Track every document's active version and chunk IDs in a central ledger: write new chunks under a fresh version tag, swap the active pointer atomically, and purge old IDs. On delete, add the file ID to an instant query-time blocklist while background workers erase stored records.
-→ **Version every document in a ledger** and **block deleted files immediately**.
+A tempting shortcut is to screenshot every single page and feed all 800 million pages to a Vision-Language Model (**`VLM`**). Vision models read scans, tables, and charts accurately—so why not use one everywhere?
 
-**🤔 Question 4: At 2 AM, one giant corrupt blueprint runs a worker out of memory before finishing, so the queue hands that same file to every worker until the fleet stalls. How do you survive?**
-Keep heavy files in cloud storage and pass only lightweight links on the queue. Key work on file version so retries never duplicate records, cap per-page memory and timeouts, and quarantine any file crashing three times into a separate side bin so healthy documents keep moving.
-→ **Pass lightweight links, sandbox pages, and quarantine repeat crashers.**
+Cost and speed. At 25 cents per 1,000 pages, sending all 800 million pages to a `VLM` costs **$200,000**—even though 60% of pages are plain digital text that a free CPU library reads in under 3 milliseconds.
 
-**🤔 Question 5: Your dashboard shows zero crashes and 100% completion, yet lawyers spot missing minus signs in financial tables. Why did alerts stay silent?**
-Zero crashes only means no exception fired—parsers can still output blank strings on scans or drop parentheses `(4.2M)` quietly. Measure text health per page (`readable character ratio`, `empty-page rate`) and verify a small daily sample against original page pictures.
-→ **Measure extraction quality directly**, not just server uptime.
+Instead, inspect each page cheaply first (does it have real selectable text? large embedded images? multi-column boxes?) and route by difficulty:
 
-### Naming What You Just Invented
+1. **Digital text pages (60%):** Read directly on CPU via **Text-Layer Extraction** (`PyMuPDF` / `pdfium`).
+2. **Scanned pages (25%):** Read pixels into text using **OCR** (Optical Character Recognition).
+3. **Dense tables & multi-column layouts (10%):** Use a **Layout Model** (like `Docling`) to preserve reading order and export tables as clean Markdown or HTML rows.
+4. **Slide decks & charts (5%):** Send *only* these visual pages to a **`VLM`** to extract structured chart values and slide takeaways.
 
-1. Routing pages across **Text-Layer Extraction**, **OCR**, a **Layout Model**, and a **VLM** is **Complexity-Routed Parsing** (representing tables as Markdown/HTML and charts/slides as captions plus image links).
-2. Dropping `12%` redundant files via **`MinHash` / `SimHash`** and skipping unchanged pages via **`SHA-256`** is **Exact + Near-Duplicate Deduplication**.
-3. Masking sensitive data and saving group permissions upfront is **Ingest-Time `PII` Scrubbing & `ACL` Capture**.
-4. Swapping version pointers in a **Document Manifest** and hiding deletes immediately is **Incremental Indexing & Tombstones**.
-5. Queue workers using **Claim-Check** links, **Idempotency**, a **`DLQ`**, and **Ingestion QA Sampling** keep pipelines resilient and accurate.
+This strategy—**Complexity-Routed Parsing**—cuts our visual AI spend from $200,000 down to under $9,000 while keeping tables and charts accurate.
+
+#### 2. Skip Duplicate Work Before You Pay to Parse or Embed
+
+Company drives are full of copies: the exact same PDF emailed to 40 folders, or a 30-slide deck where someone fixed one typo on Slide 12.
+
+Handle both cases cleanly with two fingerprints:
+
+- **Exact & Per-Page Fingerprints (`SHA-256`):** Compute a cryptographic hash of each page. When Slide 12 changes, Slides 1–11 and 13–30 match their saved hashes and get skipped completely.
+- **Near-Duplicate Fingerprints (`MinHash` / `SimHash`):** Compute a fuzzy word-overlap signature per document. If a syndicated memo or copied boilerplate deck overlaps 85%+ with an already-indexed file, drop it before paying for parsing or storage.
+
+At this same stage—before any text is indexed—the pipeline also plugs in two security hooks: masking sensitive secrets (`PII` scrubbing, covered in Week 7, Session 18) and recording each file's folder permissions (`ACL` capture, covered in Week 3, Session 08).
+
+#### 3. Swap Versions Cleanly and Hide Deletes Instantly
+
+Suppose Legal edits a 30-page contract down to 22 pages. If your pipeline simply overwrites chunk slots 1 through 22 in place, old chunks 23 through 30 survive forever as **zombie chunks**—leaking deleted clauses into AI answers.
+
+To prevent ghost data, track every document in a central relational ledger called a **Document Manifest** (`doc_id → active_version, chunk_ids`):
+
+1. Write all new chunks under a fresh version tag (`v2`) without touching `v1`.
+2. Flip `active_version` from `v1` to `v2` in one atomic database update.
+3. Delete the old `v1` chunk IDs cleanly in the background.
+
+What if Legal *deletes* a confidential memo at noon? Purging vectors across search shards can take minutes. Instead, immediately add `doc_id` to a tiny, fast query-time blocklist called a **Tombstone** (hiding the document in under 50 ms) while background workers finish erasing the stored records.
+
+#### 4. Survive Poison Files and Catch Silent Corruption
+
+At 2 AM, a corrupted 600-DPI blueprint arrives. The worker tries to render it, runs out of RAM, and dies before acknowledging the queue message. Without protection, the queue immediately hands that same poison file to the next worker until your whole fleet crash-loops.
+
+Three guardrails stop poison files cold:
+
+- **Claim-Check & Idempotency:** Keep heavy files in object storage, pass only small file links on the queue, and key every job on `(doc_id, source_etag)` so retries never duplicate records.
+- **Bounded Workers + `DLQ`:** Run each page inside strict memory and time limits; after 3 failed attempts, move the file into a **Dead Letter Queue (`DLQ`)** for human inspection so healthy files keep flowing.
+- **Ingestion QA Sampling:** Zero crashes does not mean clean text—remember how naive extractors return empty strings on scans with zero error! Track simple health signals per page (characters per page, readable character ratio, empty-page rate) and audit a small daily sample (e.g., 0.5%) against rendered page images.
+
+### Visual Blueprint
+
+Follow one company document through the ingestion factory from source connector to verified index:
+
+1. **Step 1 (Sync & Claim-Check):** Save raw bytes in cloud storage, record permissions, and enqueue a lightweight link (route delete events straight to the `Tombstone` blocklist).
+2. **Step 2 (Dedup Check):** Skip unchanged versions via the `Document Manifest`, drop near-duplicate copies via `MinHash`, and skip unchanged pages via per-page `SHA-256`.
+3. **Step 3 (Complexity Router):** Inspect cheap page metadata to send 85% of pages to fast CPU workers (`Text + OCR`) and only 15% to GPU/API workers (`Layout + VLM`).
+4. **Step 4 (Poison Isolation):** Enforce per-page memory/time caps; quarantine files crashing 3 times into the `DLQ`.
+5. **Step 5 (Atomic Version Swap):** Stage `v2` chunks, flip `active_version` in the `Document Manifest`, and purge old `v1` chunks.
+6. **Step 6 (Quality Audit):** Emit per-page text health metrics and run daily image-vs-text QA sampling.
+
+```mermaid
+flowchart TD
+    SRC["1. Source Sync\nStore Raw File in GCS or S3"] -->|Link to Queue| Q["Job Queue\nMax 3 Attempts"]
+    SRC -->|Delete Event| TOMB[("Tombstone Blocklist\nInstant Hide + Async Purge")]
+    Q -->|3x Crash| DLQ["4. Dead Letter Queue\nQuarantine Poison File"]
+    Q --> DEDUP["2. Manifest + Dedup\nSHA-256 & MinHash"]
+    DEDUP --> RTR{"3. Complexity Router\n85% CPU vs 15% GPU"}
+    RTR -->|Text 60% + OCR 25%| CPU["CPU Pool\nText-Layer + OCR"]
+    RTR -->|Tables 10% + Slides 5%| GPU["GPU Pool\nLayout Model + VLM"]
+    CPU & GPU --> SWAP[("5. Document Manifest\nAtomic v2 Swap + Purge v1")]
+    SWAP -.->|Daily Sample| QA["6. Ingestion QA\nBlank-Scan & Table Checks"]
+```
 
 ### Jargon Table
 
 | Plain-English Idea | Technical Term | 1-Line Definition |
 | :--- | :--- | :--- |
-| Reading embedded digital text | **Text-Layer Extraction** | Fast CPU reader (`pdfium`/`PyMuPDF`) extracting native UTF-8 characters in `<3ms/page`. |
-| Reading pixels on scanned pages | **OCR (Optical Character Recognition)** | Converts scanned page images (`PaddleOCR`/`Tesseract`) into raw character strings. |
-| Rebuilding columns and tables | **Layout Model** | Detects bounding boxes (`Docling`) to preserve reading order and reconstruct structured tables. |
-| AI reader for charts and slides | **VLM (Vision-Language Model)** | Multimodal model (`Gemini Vision`) turning charts, diagrams, and slides into structured Markdown. |
-| Spotting near-identical text | **`MinHash` / `SimHash`** | Fuzzy shingle fingerprints detecting `85%+` overlapping documents without pairwise scans. |
-| Exact file or page fingerprint | **`SHA-256` Hash** | Cryptographic checksum catching identical files or unchanged pages inside revised documents. |
-| Redacting secrets pre-indexing | **`PII` / Secret Scrubbing** | Pattern + entity masking (`[REDACTED_SSN]`) applied *before* chunking, embedding, or logging. |
-| Recording who may read a file | **`ACL` (Access Control List)** | Group/user permissions captured at ingest time and enforced on every retrieval query. |
-| Instant hide + async cleanup | **Tombstone & Document Manifest** | Relational registry (`doc_id -> active_version, chunk_ids`) paired with a `<50ms` delete deny-set. |
-| Safe retries with zero duplicates | **Idempotency** | Keying tasks on `(doc_id, source_etag)` so redelivered queue messages never double-write chunks. |
-| Queue links instead of huge files | **Claim-Check Pattern** | Storing large raw PDFs in object storage (`GCS`/`S3`) and passing only URIs on the queue. |
-| Quarantine bin for poison files | **`DLQ` (Dead Letter Queue)** | Overflow topic isolating files that crash workers after bounded retries (`max_attempts = 3`). |
-| Checking silent parse corruption | **Ingestion QA Sampling** | Per-page text sanity metrics (`alphanumeric_ratio`) plus stratified VLM/human image audits. |
+| Pick cheapest accurate parser | **Complexity-Routed Parsing** | Inspects cheap page hints to route digital text to CPU, scans to `OCR`, tables to Layout Models, and charts to a `VLM`. |
+| Reading digital vs. scanned text | **Text-Layer Extraction vs. `OCR`** | Fast CPU extraction for embedded text vs. Optical Character Recognition for scanned page pixels. |
+| AI reader for charts and slides | **`VLM` (Vision-Language Model)** | Multimodal model that converts visual charts, diagrams, and slide layouts into structured text. |
+| Spotting near-identical copies | **`MinHash` / `SimHash`** | Fuzzy word fingerprints that catch 85%+ overlapping documents without comparing every pair. |
+| Version ledger for safe edits | **Document Manifest** | Relational table tracking `doc_id -> active_version, chunk_ids` for atomic updates with zero zombie chunks. |
+| Instant hide on delete | **Tombstone** | Fast query-time deny-set that hides deleted documents in under 50 ms while async cleanup runs. |
+| Quarantine bin for crashers | **`DLQ` (Dead Letter Queue)** | Side queue holding corrupt poison files after bounded retries so healthy documents never stall. |
+| Catching silent blank parses | **Ingestion QA Sampling** | Automated text-health checks plus daily image-vs-output audits to catch silent extraction corruption. |
 
 ### Explain It in Layers
 
-- **One Line (Explain to a 12-Year-Old):** Before filing 100 million messy folders into a smart library, send typed pages to a fast scanner, send charts to an art reader, toss duplicate handouts, hide private numbers, and shred outdated sheets cleanly.
-- **One Paragraph (Explain to a Non-Backend Engineer):** Enterprise search only works if messy files become clean, safe text first. Our pipeline keeps raw files in cloud storage, queues lightweight links, and routes each page to the cheapest accurate reader—CPU text extraction for typed PDFs, OCR for scans, layout models for tables, and Vision LLMs only for charts and slides. It drops near-duplicates (`12%`), redacts secrets, stamps permissions, swaps versions safely, hides deletes immediately, quarantines crashers into a `DLQ`, and audits a daily sample.
-- **Engineer Version:** Production ingestion is an idempotent, queue-driven **DAG** (directed processing graph) pairing **Claim-Check** storage with **Complexity-Routed Parsing** (`Text-Layer Extraction` → `OCR` → `Layout Model` → `VLM`), **MinHash/SimHash** dedup, pre-index **`PII` scrubbing** and **`ACL` capture**, transactional **Document Manifest** version swaps with `<50ms` **Tombstones**, bounded **`DLQ`** isolation, and stratified **Ingestion QA Sampling**.
+- **One Line (Explain to a 12-Year-Old):** Before filing 100 million messy folders into a smart library, send typed pages to a fast scanner, send charts to an art reader, toss duplicate copies, quarantine jammed pages, and shred outdated sheets cleanly.
+- **One Paragraph (Explain to a Non-Backend Engineer):** Search quality starts with clean ingestion. Our pipeline stores raw files in cloud storage, drops duplicates with fingerprints, and routes each page to the cheapest accurate reader—CPU extraction for typed text, OCR for scans, layout models for tables, and Vision LLMs only for slides and charts. A version ledger swaps edited documents atomically, tombstones hide deleted files immediately, and a Dead Letter Queue isolates corrupt crashers.
+- **Engineer Version:** Scalable ingestion is an idempotent, Claim-Check queue pipeline combining **Complexity-Routed Parsing** (`Text-Layer -> OCR -> Layout -> VLM`), `SHA-256` and `MinHash` deduplication, transactional **Document Manifest** version swaps with sub-50 ms **Tombstones**, bounded **`DLQ`** isolation, and stratified **Ingestion QA Sampling**.
 
 ### 3-Point Recap
 
-- **Route by page complexity, not one-size-fits-all:** Use `Text-Layer Extraction` (`60%`) and `OCR` (`25%`) on CPU, `Layout Models` (`10%`) and `VLM` parsing (`5%`) on GPU/API—cutting our `800M`-page backfill VLM cost from `$200,000` to `$8,800`.
-- **Track versions, duplicates, and deletes explicitly:** Pair `MinHash`/`SimHash` dedup, pre-index `PII` scrubbing, and `ACL` capture with a **Document Manifest** (`doc_id -> active_version, chunk_ids`) and instant **Tombstones** so edits never leave zombie chunks.
-- **Isolate poison files and measure quality:** Use **Claim-Check** queues, idempotent `(doc_id, source_etag)` keys, bounded page timeouts feeding a **`DLQ`**, and **Ingestion QA Sampling** so silent blank scans or broken tables never pass unnoticed.
+- **Route by page complexity, not one parser for everything:** Send digital text and scans to CPU pools and reserve Vision LLMs strictly for charts and slides—cutting backfill cost by over 20×.
+- **Track versions and deletes explicitly:** Pair a `Document Manifest` (atomic version swaps) with instant `Tombstones` so edits never leave zombie chunks and deletes vanish in milliseconds.
+- **Isolate poison files and verify output quality:** Combine Claim-Check queues, idempotent version keys, bounded retries into a `DLQ`, and automated text-health QA so silent blank scans never slip through.
 
 ### Quick Check (2 Questions)
 
@@ -83,86 +128,62 @@ Zero crashes only means no exception fired—parsers can still output blank stri
 count: 2
 ```
 
-### Visual Blueprint
-
-Follow one document in the **Enterprise Legal & Slide Knowledge Hub** from cloud connector to verified, permission-safe index:
-
-1. **Step 1 (Connectors & Claim-Check):** Source sync writes raw bytes to object storage (`GCS`/`S3`), captures `ACL` groups, and publishes metadata URIs to the queue; delete events go straight to **Tombstones**.
-2. **Step 2 (Idempotency Check):** Workers verify `(doc_id, source_etag)` in the **Document Manifest**, skipping already-indexed versions cleanly.
-3. **Step 3 (Dedup & Page Split):** Compute document **`MinHash`/`SimHash`** (`12%` near-duplicates dropped) and per-page **`SHA-256`** hashes to skip unchanged pages on edits.
-4. **Step 4 (Complexity Router):** Inspect cheap page metadata (`char_count`, image ratio, drawing ops) to split `85%` CPU (`Text-Layer Extraction` + `OCR`) from `15%` GPU (`Layout Model` + `VLM`).
-5. **Step 5 (Poison Isolation):** Run each page inside memory/time bounds; files crashing `3` attempts drop into the **`DLQ`**.
-6. **Step 6 (Scrub, Stage & Swap):** Redact **`PII`**, stage `v_new` chunks with `ACL` tags, flip `active_version` atomically in the manifest, and purge `v_old` chunk IDs.
-7. **Step 7 (Quality Audit):** Emit per-page text health metrics and run stratified **Ingestion QA Sampling** (`0.5%`) against rendered page images.
-
-```mermaid
-flowchart TD
-    SRC["1. Source Connectors\nWebhooks + Daily Crawl + ACLs"] -->|Claim-Check URI to Queue| Q[["2. Job Queue\nmax_attempts = 3"]]
-    SRC -->|Delete or Revoke| TOMB[("6b. Tombstone Deny-Set\nSub-50ms Hide + Async Purge")]
-    Q -->|3x Crash or Timeout| DLQ[["5. Dead Letter Queue\nQuarantine Poison Docs"]]
-    Q --> IDEM{"2. Manifest Check\nNew doc_id + etag?"}
-    IDEM -->|Already Indexed| SKIP["Ack and Skip"]
-    IDEM -->|New or Changed| DEDUP["3. Page SHA-256 + MinHash/SimHash\nDrop 12% Near-Duplicates"]
-    DEDUP --> ROUTER{"4. Page Complexity Router\n85% CPU vs 15% GPU"}
-    ROUTER -->|Text Layer 60% or OCR 25%| CPU["CPU Fleet: Text + OCR\n45 pages/sec/worker"]
-    ROUTER -->|Layout Tables 10% or Slides 5%| GPU["GPU Fleet: Layout + VLM\n6 pages/sec/worker"]
-    CPU --> SCRUB["6. PII Scrub + Stage v_new\nAttach ACL Metadata"]
-    GPU --> SCRUB
-    SCRUB --> MAN[("6a. Manifest Commit\nSwap Version + Purge v_old")]
-    MAN -->|Old chunk_ids| TOMB
-    SCRUB -.->|0.5% Stratified Sample| QA["7. Ingestion QA Judge\nTable & OCR Drift Checks"]
-```
-
-### 60-Second Rapid Fire
-
-- **Q: Why does a whole-file `SHA-256` hash fail on edited slide decks and syndicated memos?**
-  - **A:** Editing one typo changes the whole file hash; you need per-page `SHA-256` hashes for incremental edits and `MinHash`/`SimHash` to catch `12%` near-duplicate copies.
-- **Q: How do you hide a deleted confidential file in under `50ms` when vector index cleanup takes minutes?**
-  - **A:** Write `doc_id` to a strongly consistent **Tombstone** deny-set checked at query time, while background workers purge the old chunk IDs listed in the **Document Manifest**.
-- **Q: What happens when a corrupt PDF causes out-of-memory (`OOMKilled`) crashes inside a queue worker without a `DLQ`?**
-  - **A:** The unacknowledged message redelivers endlessly across healthy pods, stalling the queue; bounded subprocess limits plus `max_delivery_attempts = 3` isolate poison files in a **`DLQ`**.
-
 ---
 
-## Tier 2 · Deep Dive: Document Parsing & Ingestion (Optional)
+## Tier 2 · Deep Dive: Parsing Economics, Capacity Math & Resilience (Optional)
 
-### The Numbers Behind Each Step
+In Tier 1, we designed the ingestion architecture. Now let's look at how to represent tricky non-prose content cleanly, walk through the **72-hour backfill math** for our **100-million-document Enterprise Legal & Slide Knowledge Hub**, and see how worker pools shift when your document mix changes.
 
-Every figure below models our **Enterprise Legal & Slide Knowledge Hub** (`100M` mixed documents averaging `8` pages each = `800M` raw pages: `60%` native text PDFs, `25%` scanned PDFs needing `OCR`, `10%` complex multi-column layouts/tables, `5%` slide decks/charts needing `VLM` parsing; `12%` near-duplicate rate caught by `MinHash`/`SimHash`; `200,000` daily updates + `2%` daily deletes; `72-hour` backfill target).
+### Mechanics & Numbers Behind Each Step
 
-1. **Tiered Complexity Routing & Non-Prose Representation — "Airport Customs Lanes":**
-   - *Analogy:* An airport does not unpack every passenger's suitcase by hand—digital passport holders walk through a `2-second` e-gate, tagged bags hit an X-ray belt, and only unusual crates go to a specialist inspector.
-   - **Where the analogy breaks:** Unlike physical luggage checked once at the door, an ingestion router runs `<2ms` PDF/XML tree inspections (`char_count`, `image_area_ratio`, `vector_draw_ops`, and horizontal X-coordinate column histograms) *before* rasterizing pixels, and sends **both** the rendered `150 DPI` PNG and deterministic XML strings to the `VLM` (**dual-input grounding**) so dense chart numbers never hallucinate.
-   - **How to extract and represent non-prose content:**
-     - **Tables:** Reconstruct multi-column/merged headers into Markdown or compact HTML `<table>` via a layout model (`Docling`), paired with a 2-sentence natural-language summary for dense embedding recall. For giant `50+`-row spreadsheets, store typed rows in Postgres/DuckDB for SQL tool queries and index only the schema + summary card in the vector DB.
-     - **Charts & Images:** Render at `150 DPI` (`~1,200–1,600px` long edge—sharp enough for axis labels without wasting 4K vision tokens), extract structured JSON/Markdown (`chart_type`, axes, units, series values, takeaway) via `VLM`, and save a signed object-storage URI so the UI shows the original visual alongside answers.
-     - **Slides:** Unzip `.pptx` XML (`ppt/slides/slideN.xml` + linked media) for per-slide `SHA-256` delta checks, deduplicate boilerplate cover/disclaimer slides with `64-bit` perceptual `pHash`, and preserve `2×2` matrices and box arrows via `VLM` + raw XML text grounding.
+#### 1. Representing Non-Prose Content — "Airport Customs Lanes"
 
-2. **72-Hour Backfill Capacity & Cost Math (`100M` Docs / `800M` Raw Pages):**
-   - *Analogy:* Paving an 8-lane highway for opening weekend traffic means sizing your slowest bottleneck crew—if bridge builders lay `6` meters/hour while asphalt trucks pave `45` meters/hour, adding more asphalt trucks will not finish the highway on time.
-   - **Where the analogy breaks:** Road crews stay fixed, whereas ingestion splits cleanly into independent `CPU Text/OCR` and `GPU Layout/VLM` worker pools behind separate routing queues—and either pool can become the **binding limit** depending on scan ratio and OCR speed.
-   - **Exact Backfill Arithmetic (synced 1:1 with Live Calculator & Python below):**
-     - **Naive Baseline (No Dedup, All-VLM):** `800M` pages × `$0.25 / 1,000 pages` = **`$200,000`**.
-     - **After `12%` Near-Dedup (`MinHash`/`SimHash`):** `eff_docs = 100,000,000 × (1 - 0.12) = 88,000,000` docs → `total_pages = 88M × 8 = 704,000,000` effective pages.
-     - **CPU Text/OCR Pool (`60% + 25% = 85%`):** `cpu_pages = 704M × 0.85 = 598,400,000` pages. Over `window_s = 72 × 3,600 = 259,200s` at `45 pages/sec/worker` (`2,308.6 pages/sec` required) with `1.3×` headroom:
-       `cpu_workers = ceil((598,400,000 ÷ (259,200 × 45)) × 1.3) = ceil(51.30 × 1.3) = 67 CPU workers`.
-     - **GPU Layout/VLM Pool (`10% + 5% = 15%`):** `gpu_pages = 704M × 0.15 = 105,600,000` pages (`5%` = `35.2M` pages invoke the VLM API; `10%` = `70.4M` run layout/table models). Over `259,200s` at `6 pages/sec/worker` (`407.4 pages/sec` required) with `1.3×` headroom:
-       `gpu_workers = ceil((105,600,000 ÷ (259,200 × 6)) × 1.3) = ceil(67.90 × 1.3) = 89 GPU workers`.
-     - **Binding Limit & VLM Spend:** **`GPU Layout/VLM Fleet`** (`89 >= 67` workers) is binding; `vlm_cost_usd = (35,200,000 ÷ 1,000) × $0.25 = $8,800` (**`22.7×` cheaper** than `$200,000`). Flip the mix to heavy scans (`35%` text, `55%` OCR at `15 pages/sec/worker`, `7%` layout, `3%` VLM) and **`CPU Text/OCR Fleet`** jumps to `212` workers vs. `59` GPU workers (`$5,280` VLM spend), flipping the binding constraint!
+- *Analogy:* An airport does not unpack every suitcase by hand—digital passports breeze through a 2-second e-gate, regular bags hit an X-ray belt, and only unusual crates go to a specialist inspector.
+- **Where the analogy breaks:** Unlike physical luggage checked once at the door, our router inspects cheap PDF/XML metadata (`char_count`, image area ratio, vector draw commands) in under 2 ms *before* rendering pixels—and for visual slides, passes **both** a rendered image and raw XML text into the `VLM` (**dual-input grounding**) so dense chart numbers never hallucinate.
 
-3. **Near-Duplicate Detection, `PII` Scrubbing & `ACL` Capture — "DNA Barcodes & Security Stamping":**
-   - *Analogy:* Comparing every new contract word-by-word against `100M` existing files is like reading two entire libraries aloud to spot copies; `MinHash` and `SimHash` compare compact fingerprints in constant-time buckets instead.
-   - **Where the analogy breaks:** Fuzzy fingerprints intentionally ignore minor edits so boilerplate decks collapse together across *different* documents—meaning you cannot use `MinHash` alone inside versions of the *same* `doc_id` without missing a single modified dollar clause (`per-page SHA-256` handles intra-document diffs).
-   - **MinHash LSH vs. SimHash:** Slice normalized text into `5-word` shingles. **MinHash** (`128` hash permutations split into `b = 16` bands × `r = 8` rows) collides pairs with Jaccard similarity `s` at probability `P = 1 - (1 - s^r)^b` (`>96%` recall at `s = 0.85`, `<1%` false match at `s = 0.40`). **`64-bit SimHash`** catches syndicated or boilerplate text within `Hamming distance <= 3`.
-   - **PII & ACL Hygiene:** Before chunking or embedding (once PII enters vectors or logs, purging is painful), run deterministic regex/checksum scanners (`API keys`, `SSN`, `credit cards`) plus lightweight NER (`Presidio`) to mask (`[REDACTED_SSN]`) or tokenize via a PII vault. Simultaneously capture `acl_principals`, folder `inherit_chain`, and `source_updated_at` in the same connector sync—enforcing **default-deny** (`acl_groups = []` matches nobody) until permissions resolve.
+How each tricky format should be extracted before chunking:
 
-4. **Incremental Indexing, Tombstones, Queue Resilience & QA — "Git Pointers & Quarantine Bins":**
-   - *Analogy:* Overwriting a live document chunk-by-chunk is like swapping pages in a library book while readers are quoting it; a **Document Manifest** acts like a Git branch pointer—you write the entire new version first, then flip the active pointer in one atomic transaction.
-   - **Where the analogy breaks:** Git preserves old commits forever, whereas enterprise RAG must immediately **tombstone** deletes (`<50ms` Redis/Postgres deny-set checked at query time while async jobs purge HNSW/BM25 segments) and explicitly delete superseded `v_old` chunk IDs.
-   - **Steady-State Daily Churn & Re-Index Cost:** `200,000` daily updates (`1.6M` raw pages/day → `1.408M` post-`12%` dedup pages/day, shrinking further via per-page `SHA-256` skipping unchanged pages) average `~16.3 pages/sec` (`~49 pages/sec` at `3×` daytime burst)—needing just `~2` CPU workers and `~2` GPU workers on a priority `ingest-realtime` queue (`<2 min` SLO), isolated from bulk `ingest-backfill` jobs. Assuming `2%` daily deletes apply to the `200,000` daily churn stream (`4,000` deletes/day, scaling smoothly up to `2M`/day during bulk legal retention purges), delete events route directly to the Tombstone deny-set, paired with a daily cursor reconciliation crawl catching dropped webhooks and folder-level ACL inheritance edits.
-   - **Queue Resilience & QA:** Enforce Claim-Check URIs (`Pub/Sub`/`Kafka`), idempotency key `(doc_id, source_etag, parser_version)`, `concurrency = 1` memory/DPI-capped subprocesses (`150 DPI`, `30s/page` timeout, lease heartbeating or page-range splitting for 500-page PDFs), and `max_delivery_attempts = 3 → DLQ`. Track `chars_per_page`, `alphanumeric_ratio`, `zero_chunk_nonempty_docs`, and run `0.5%` stratified **Ingestion QA Sampling** with a high-tier VLM judge (`>= 95%` numeric & reading-order accuracy target).
+- **Tables:** Reconstruct merged headers and rows into Markdown or compact HTML `<table>` via a layout model (`Docling`), paired with a short plain-English summary for semantic search. For giant 50+ row financial spreadsheets, load typed rows into a SQL database (Postgres/DuckDB) and index only the schema plus summary card.
+- **Charts & Images:** Render at 150 DPI (~1,200–1,600 px long edge—sharp enough for axis labels without wasting 4K vision tokens), extract structured data (`chart_type`, axes, units, values, takeaway) via `VLM`, and save the image link so the UI can show the source graphic.
+- **Slides:** Unzip `.pptx` XML to hash each slide individually (`SHA-256` delta updates), skip repeated boilerplate cover/disclaimer slides, and use `VLM` + XML grounding to preserve 2×2 matrices and flow arrows.
+
+#### 2. 72-Hour Backfill Math — Starting From 1 Document to 100 Million
+
+- *Analogy:* Paving a highway before opening weekend depends on your slowest crew—if bridge builders lay 6 meters/hour while asphalt trucks lay 45 meters/hour, adding more asphalt trucks will not finish the road on time.
+- **Where the analogy breaks:** Road crews are fixed, whereas ingestion runs independent `CPU Text/OCR` and `GPU Layout/VLM` worker pools behind separate queues—so either pool can become the binding bottleneck depending on your scan mix.
+
+Let's start with **1 average document** (8 pages): 60% digital text (4.8 pages), 25% scans (2.0 pages), 10% tables (0.8 pages), and 5% slides/charts (0.4 pages). Now scale to **100 million documents** inside a **72-hour backfill window** (`72 × 3,600 = 259,200` seconds), assuming 12% near-duplicates dropped upfront:
+
+1. **Effective pages after deduplication:**
+   - Naive all-VLM cost: `100M docs × 8 pages = 800M pages`. At `$0.25 / 1,000 pages`, that costs **$200,000**.
+   - After dropping 12% near-duplicates: `100M × 0.88 = 88M` unique docs → `88M × 8 = 704M` effective pages.
+2. **CPU Pool (`Text 60% + OCR 25% = 85%` of pages):**
+   - Total CPU pages: `704M × 0.85 = 598.4M` pages.
+   - Required speed: `598.4M ÷ 259,200s ≈ 2,309` pages/sec.
+   - At 45 pages/sec per CPU worker, raw count is `2,309 ÷ 45 = 51.3` workers. With 30% headroom (`× 1.3`, rounded up): **`67` CPU workers**.
+3. **GPU Pool (`Layout 10% + VLM 5% = 15%` of pages):**
+   - Total GPU pages: `704M × 0.15 = 105.6M` pages (of which `5% = 35.2M` call the `VLM` API).
+   - Required speed: `105.6M ÷ 259,200s ≈ 407.4` pages/sec.
+   - At 6 pages/sec per GPU worker, raw count is `407.4 ÷ 6 = 67.9` workers. With 30% headroom (`× 1.3`, rounded up): **`89` GPU workers**.
+4. **Binding Limit & Cost:**
+   - **GPU Layout/VLM Fleet** (`89 >= 67` workers) is the binding bottleneck.
+   - `VLM` API spend: `(35.2M ÷ 1,000) × $0.25 = $8,800`—**22.7× cheaper** than $200,000!
+   - *When the bottleneck flips:* On a scan-heavy legacy archive (55% OCR at 15 pages/sec/worker, 3% VLM), CPU demand jumps to **212 workers** vs. 59 GPU workers, flipping the binding limit to the **CPU Text/OCR Fleet**.
+
+#### 3. Deduplication, Incremental Churn & Safe Retries — "Git Pointers"
+
+- *Analogy:* Overwriting a live document chunk-by-chunk is like swapping pages in a library book while readers are quoting it; a `Document Manifest` works like a Git branch pointer—build the full new version first, then flip the pointer atomically.
+- **Where the analogy breaks:** Git keeps old commits forever, whereas enterprise search must hide deleted files immediately via a `< 50ms` Redis/Postgres `Tombstone` deny-set and purge superseded `v1` chunk IDs so storage never bloats.
+
+How near-duplicate detection and steady-state daily updates behave in production:
+
+- **MinHash LSH vs. SHA-256:** Slice normalized text into 5-word shingles. `MinHash` hashes each document into compact bands so documents with 85%+ word overlap collide in constant time without comparing 100M files pairwise. Never use `MinHash` across versions of the *same* `doc_id`—it would miss a single changed dollar clause! Use per-page `SHA-256` for intra-document edits.
+- **Steady-State Daily Churn:** After the 72-hour backfill finishes, 200,000 daily updates (`1.6M` raw pages/day, ~1.4M post-dedup) average only ~16 pages/sec (~49 pages/sec during 3× daytime spikes). That needs just 2 CPU and 2 GPU workers on a high-priority `ingest-realtime` queue, kept strictly isolated from bulk backfill traffic.
+- **Security Integration Hooks:** Apply deterministic regex/entity scrubbing (`PII`, covered in Week 7, Session 18) *before* text is chunked or logged, and capture folder permission groups (`ACL`, covered in Week 3, Session 08) in the same connector sync using default-deny if permissions are missing.
 
 ### Live Calculator
+
+Test how document mix (scans vs. slides), deduplication rate, and backfill deadlines shift worker demand between the CPU and GPU fleets:
 
 ```calculator
 id: session-22-ingestion
@@ -170,39 +191,39 @@ id: session-22-ingestion
 
 ### Trade-Off Table
 
-| Design Choice | Typical Speed & Cost (`1k` pages) | Layout, Tables & Charts | When to Pick / Winner | Watch Out For (The Trap) |
+| Design Choice | Typical Speed & Cost (1k pages) | Tables & Visuals | When to Pick / Winner | Watch Out For (The Trap) |
 | :--- | :--- | :--- | :--- | :--- |
-| **Native Text Layer** *(`pdfium`, `PyMuPDF`, `python-pptx`)* | `~1–3s` CPU · `~$0.001` | Drops charts; scrambles multi-column tables | **Winner for clean born-digital single-column prose (`60%`).** | Returns `""` on scanned PDFs with zero error thrown, silently indexing blank docs. |
-| **OCR + Layout Model** *(`PaddleOCR`, `Docling`)* | `~60–160s` CPU/GPU · `~$0.02–$0.05` | Preserves reading order & standard bordered tables | **Winner for wet-signed scans (`25%`) and multi-column legal tables (`10%`).** | Cannot interpret arrows in architecture diagrams or unlabeled stacked chart bars. |
-| **Hybrid VLM Parse** *(`Gemini Flash Vision` + XML)* | `~3–8 min` API/GPU · `~$0.25` *(Batch API)* | Preserves `2×2` slide matrices, charts & flowcharts | **Winner for selective visual pages (`5%`) grounded with XML text.** | Running all `800M` pages costs `$200,000`, and raw images without XML risk digit drift. |
-| **Visual Patch Retrieval** *(`ColPali` / `ColQwen2`)* | Skip parse · `128–1024` vectors/page | Direct visual layout search without chunking | **Niche winner for `<1M`-page purely visual design catalogs.** | Multi-vector storage inflates RAM **`20×–50×`** at `800M` pages and still needs VLM reading. |
-| **Manifest Version Swap + Tombstones** *(vs. In-Place Upsert)* | `~2ms` Postgres txn + `<50ms` Redis hide | Zero stale/mixed version reads | **#1 Winner for all production incremental indexing.** | In-place `doc_id:idx` overwrites leave orphaned **zombie chunks** whenever docs shrink. |
+| **Native Text Layer** (`PyMuPDF` / `pdfium`) | ~1–3s CPU · ~$0.001 | Drops charts; scrambles multi-column tables | **Winner for clean digital single-column prose (60%).** | Returns an empty string on scanned PDFs with zero error thrown. |
+| **OCR + Layout Model** (`PaddleOCR` + `Docling`) | ~60–160s CPU/GPU · ~$0.02–$0.05 | Preserves reading order and standard tables | **Winner for wet-signed scans (25%) and legal tables (10%).** | Cannot interpret arrows in diagrams or unlabeled stacked chart bars. |
+| **Hybrid `VLM` Parse** (Vision + XML) | ~3–8 min API · ~$0.25 (Batch) | Preserves 2×2 slide matrices, charts, and flowcharts | **Winner for selective visual pages (5%) with XML grounding.** | Running all 800M pages costs $200,000; raw images without XML risk digit drift. |
+| **Manifest Version Swap + Tombstones** | ~2 ms DB txn + <50 ms hide | Zero mixed-version or ghost reads | **#1 Winner for all production incremental indexing.** | In-place `doc_id:idx` overwrites leave orphaned zombie chunks when docs shrink. |
 
 ### Production Failure Stories
 
-#### Failure 1: Silent Blank Scans & Mangled Multi-Column Legal Tables (`0%` Crash Rate, Broken Search)
-During onboarding of `25M` scanned vendor agreements and legacy custom-font PDFs on the Knowledge Hub, a naive `pypdf` worker exits `0` (`HTTP 200 OK`) on every file—emitting `0` chunks on wet-signed PDFs, `\ufffd\x00` mojibake on broken `ToUnicode` font tables, and reading two-column fee tables horizontally across column boundaries while stripping negative accounting parentheses `(4.2M)` → `4.2M`. Legal searches miss `25%` of contracts silently and the QA bot quotes negative losses as positive revenue.
+#### Failure 1: Silent Blank Scans & Mangled Accounting Tables (0% Crash Rate, Broken Search)
+During onboarding of 25 million scanned vendor contracts and custom-font PDFs, a naive `pypdf` worker exits `0` (`HTTP 200 OK`) on every file. It emits zero chunks for scanned PDFs, outputs garbled characters on broken font maps, reads two-column fee tables horizontally across columns, and drops accounting parentheses—turning `(4.2M)` loss into `4.2M` profit. Alerts stay green while Legal misses a quarter of all contracts.
 
-- **Detection:** Emit per-page ingestion health signals: alert when `chars_per_page < 30` on pages `> 25 KB`, `alphanumeric_ratio < 0.65`, `zero_chunk_nonempty_docs` spikes, or the daily `0.5%` stratified VLM QA audit drops below `95%` numerical fidelity.
+- **Detection:** Alert when `chars_per_page < 30` on pages larger than 25 KB, `alphanumeric_ratio < 0.65`, `zero_chunk_nonempty_docs` rises, or the daily 0.5% `VLM` QA audit drops below 95% numeric fidelity.
 - **Fixes:**
-  1. Auto-escalate low-character or low-alphanumeric pages from CPU Text-Layer Extraction to `OCR` / `Layout Model` / `VLM` instead of marking `status = INDEXED`.
-  2. Parse multi-column layouts using X-coordinate box sorting, serialize tables to Markdown/HTML with dual-input (`150 DPI` PNG + XML strings) VLM grounding, and quarantine `0`-chunk non-empty documents for inspection.
+  1. Auto-escalate low-character or garbled pages from CPU Text-Layer extraction to `OCR` / Layout / `VLM` instead of marking the file indexed.
+  2. Parse multi-column layouts with bounding-box sorting, serialize tables to Markdown/HTML using dual-input (`150 DPI` image + XML) grounding, and quarantine zero-chunk non-empty files.
 
-#### Failure 2: Poison CAD PDF Fleet Crash Loop & Orphaned "Zombie Chunks" at 2 AM
-At 2:15 AM, three `600-DPI` scanned litigation exhibits enter `Pub/Sub`. Each worker that pulls one tries rendering a giant uncompressed bitmap in RAM, dies with `OOMKilled (Exit 137)` before sending an `ACK`, and Pub/Sub immediately redelivers those three messages—crashing all `89` GPU/CPU workers in a loop while `200,000` daily updates back up. Meanwhile, an edited `Master_Rate_Card.pdf` shrinks from `30` to `22` chunks via in-place upsert, leaving `chunk_22..29` orphaned with discontinued prices, and a dropped delete webhook leaves a `2%`-daily deleted memo searchable.
+#### Failure 2: Poison CAD Blueprint Crash Loop & Zombie Chunks at 2 AM
+At 2:15 AM, three 600-DPI scanned litigation exhibits hit the queue. Every worker that pulls one tries to render a massive uncompressed bitmap in RAM, crashes with `OOMKilled` (`Exit 137`) before sending an `ACK`, and the broker immediately redelivers the file to another healthy worker—stalling all 89 GPU workers. Meanwhile, an updated rate card shrinks from 30 chunks to 22 via in-place upsert, leaving chunks 22–29 alive with discontinued prices.
 
-- **Detection:** Alert on `container_oom_kills`, `dlq_message_rate`, `pubsub_oldest_unacked_message_age`, and daily Manifest-vs-Vector-DB count reconciliation mismatches (`SUM(cardinality(chunk_ids)) != live_vector_count`).
+- **Detection:** Alert on `container_oom_kills`, `dlq_message_rate`, `oldest_unacked_message_age`, and daily reconciliation mismatches between Document Manifest chunk counts and live index counts.
 - **Fixes:**
-  1. Stream Claim-Check files into `concurrency = 1` subprocesses capped at `150 DPI` and `30s/page`, use lease heartbeating (or split `>50`-page files into page ranges), and set `max_delivery_attempts = 3 → DLQ` to quarantine poison docs automatically.
-  2. Enforce versioned chunk IDs (`doc_id:v_new:c*`), atomic Postgres `active_version` swaps followed by explicit `v_old` deletion, instant `<50ms` Redis Tombstone deny-sets, and a daily cursor reconciliation crawl catching missed deletes and ACL changes.
+  1. Process Claim-Check files in single-concurrency subprocesses capped at 150 DPI and 30s/page, split huge 500-page files into page ranges, and send files crashing 3 attempts straight to a `DLQ`.
+  2. Use versioned chunk IDs (`doc_id:v2:c0`), atomic `active_version` swaps followed by explicit `v1` purges, instant `< 50ms` `Tombstone` deny-sets, and a daily reconciliation crawl to catch dropped webhooks.
 
 ### Complete Runnable Code (Python)
 
-This standalone capacity & cost sizer matches the Live Calculator (`session-22-ingestion`) 1:1—computing deduplicated page volume, CPU vs. GPU fleet sizing with `1.3×` headroom, the binding worker limit, and VLM API cost:
+This standalone ingestion fleet sizer matches the Live Calculator 1:1—computing deduplicated page volumes, CPU vs. GPU worker counts, the binding fleet, and `VLM` backfill spend:
 
 ```python
 import math
 from dataclasses import dataclass
+
 
 @dataclass(frozen=True)
 class IngestionConfig:
@@ -218,32 +239,44 @@ class IngestionConfig:
     gpu_pages_per_sec: float = 6.0
     vlm_cost_per_1k_pages: float = 0.25
 
+
 def size_ingestion_pipeline(cfg: IngestionConfig) -> dict:
-    # Drop near-duplicates (MinHash/SimHash) before paying CPU/GPU/VLM parse costs
+    # Step 1: Drop near-duplicates before parsing
     eff_docs = cfg.total_docs * (1.0 - cfg.dedup_drop_pct / 100.0)
     total_pages = eff_docs * cfg.avg_pages
-    # Route clean text + OCR to CPU pool; layout models + VLM prep to GPU pool
+
+    # Step 2: Split pages between cheap CPU pool and GPU/VLM pool
     cpu_pages = total_pages * ((cfg.text_pct + cfg.ocr_pct) / 100.0)
     gpu_pages = total_pages * ((cfg.layout_pct + cfg.vlm_pct) / 100.0)
     vlm_pages = total_pages * (cfg.vlm_pct / 100.0)
-    window_s = cfg.backfill_hours * 3600.0
-    # Apply 1.3x headroom for bursty page sizes and worker restarts
+
+    # Step 3: Size both pools for the backfill window with 30% headroom
+    window_s = max(1.0, cfg.backfill_hours * 3600.0)
     cpu_workers = math.ceil((cpu_pages / (window_s * cfg.cpu_pages_per_sec)) * 1.3)
     gpu_workers = math.ceil((gpu_pages / (window_s * cfg.gpu_pages_per_sec)) * 1.3)
+
     binding = "GPU Layout/VLM Fleet" if gpu_workers >= cpu_workers else "CPU Text/OCR Fleet"
     vlm_cost_usd = (vlm_pages / 1000.0) * cfg.vlm_cost_per_1k_pages
+
     return {
-        "eff_docs": round(eff_docs),
-        "total_pages": round(total_pages),
+        "effective_pages_m": round(total_pages / 1e6, 1),
         "cpu_workers": cpu_workers,
         "gpu_workers": gpu_workers,
         "binding_limit": binding,
         "vlm_cost_usd": round(vlm_cost_usd, 2),
     }
 
+
 if __name__ == "__main__":
-    print("Legal & Slide Hub (72h):", size_ingestion_pipeline(IngestionConfig()))
-    print("OCR-Heavy Legal Scan:", size_ingestion_pipeline(IngestionConfig(text_pct=35.0, ocr_pct=55.0, layout_pct=7.0, vlm_pct=3.0, cpu_pages_per_sec=15.0)))
+    print("Balanced Enterprise Mix:", size_ingestion_pipeline(IngestionConfig()))
+    scan_heavy = IngestionConfig(
+        text_pct=35.0,
+        ocr_pct=55.0,
+        layout_pct=7.0,
+        vlm_pct=3.0,
+        cpu_pages_per_sec=15.0,
+    )
+    print("Scan-Heavy Legacy Archive:", size_ingestion_pipeline(scan_heavy))
 ```
 
 ---
@@ -252,38 +285,45 @@ if __name__ == "__main__":
 
 ### Why Interviewers Care
 
-> - **Why Interviewers Care:** "Garbage in, garbage out" causes most production RAG quality failures. Any candidate can draw `PDF -> Chunk -> Vector DB`; senior candidates immediately address **table/chart representation**, **complexity-routed cost control**, **incremental versions & tombstones**, **`PII`/`ACL` hygiene**, and **poison-document isolation (`DLQ`)**.
-> - **The 10-Second Mental Model:** **"Route each page by complexity (don't VLM plain prose; don't plain-text charts). Deduplicate via `MinHash`/`SimHash`, scrub `PII`, and capture `ACL`s pre-embedding. Commit versions atomically in a Manifest DB, hide deletes via instant Tombstones, and isolate poison files in a `DLQ`."**
+> - **Why Interviewers Care:** Most candidates draw a single box labeled *"Parse PDFs"* and jump straight to vector search. Senior engineers know that bad ingestion—blank scans, scrambled tables, zombie chunks, and poison crash loops—causes most real-world RAG failures before search even runs.
+> - **The 10-Second Mental Model:** **"Inspect pages cheaply first to route 85% to CPU and only 5% to `VLM`s; deduplicate via `SHA-256` and `MinHash`; swap versions atomically with a `Document Manifest` + `< 50ms` `Tombstones`; and isolate poison files in a `DLQ` with daily QA sampling."**
 
 ### Real-World Project Tie-Ins
 
-1. **Deloitte Internal Asset Discovery Chatbot (`ChromaDB`, `LangGraph`, `LangChain`, `Vision LLMs`, `Streamlit`):**
-   - **What Operated in Production:** Consulting presentation libraries rely heavily on `2×2` grids, architecture diagrams, and visual tables where naive text extraction loses layout order. Converting slides to images, generating structured **Vision LLM** slide descriptions, and indexing them with rich metadata in `ChromaDB` enabled combined semantic + metadata retrieval across slide libraries.
-   - **Defending at `100×` Scale (`100M` Docs / `72h` Backfill):** Move slide rendering behind **Claim-Check** object storage (`GCS`) and `Pub/Sub` worker pools, hash per-slide `.pptx` XML (`SHA-256`) so 1-slide edits skip unchanged slides, filter recurring corporate boilerplate slides via perceptual hashing/`MinHash`, ground VLM prompts with extracted XML strings so chart numbers stay exact, and replace single-node ChromaDB with a distributed vector store backed by a Postgres **Document Manifest**, Redis **Tombstones**, and strict **ACL** metadata filters.
-2. **Network18 Sales Intelligence RAG Platform (`Gemini`, `RAG`, `Web Scraping`, `Docker`, `Cloud Run`, `Streamlit`):**
-   - **What Operated in Production:** Integrated live web scraping, PDF RAG chat, and financial summarization into the internal CMS portal on `Cloud Run`, compressing pre-call advertiser research from hours to minutes across dense PDF reports and financial tables.
-   - **Defending at `100×` Scale (`200k+` Daily Updates):** Decouple interactive CMS requests from heavy PDF ingestion using priority queues (`ingest-realtime` for breaking research vs. `ingest-backfill` using Spot workers + Batch APIs), route digital prose to CPU text extractors while reserving layout models and Gemini Vision for financial balance tables and charts, collapse syndicated wire/filing duplicates with `64-bit SimHash` (`Hamming <= 3`), scrub sensitive secrets pre-embedding, and enforce `0.5%` stratified VLM QA sampling to catch silent table or OCR regressions.
+1. **Deloitte Internal Asset Discovery Chatbot (`ChromaDB`, `Vision LLMs`, `LangGraph`):**
+   - PowerPoint slides broke standard text extractors because critical numbers sat inside charts and 2×2 boxes. Rendering slides to images for structured Vision LLM descriptions solved visual recall. At 100× scale (100M docs), I'd add per-slide `SHA-256` delta hashing so editing one slide never re-parses the whole deck, and front-load a complexity router so plain prose PDFs bypass the `VLM` completely.
+2. **Network18 Sales Intelligence RAG Platform (`Gemini`, `Cloud Run`, `Docker`):**
+   - Ingesting live financial PDFs and scraped reports required separating clean born-digital PDFs from scanned filings and keeping updates idempotent. Scaling to 100M documents means replacing synchronous upload parsing with Claim-Check object storage, `Pub/Sub` queues with `max_delivery_attempts = 3 -> DLQ`, and a Postgres `Document Manifest` for zero-zombie version swaps.
 
-### Q1: "Design an ingestion pipeline for 100M mixed enterprise documents (PDFs, scans, tables, and slides) within 72 hours. How do you preserve accuracy without spending $200,000 on Vision LLMs?"
+### Q1: "Design the ingestion pipeline for 100 million mixed PDFs, scans, tables, and slides with a 72-hour backfill target."
 
-- **What the interviewer is testing:** Complexity-routed parsing, non-prose representation, deduplication ROI, and capacity sizing math.
+- **What the interviewer is testing:** Cost-aware complexity routing, deduplication, and realistic worker sizing rather than throwing one parser at everything.
 - **How to answer simply:**
-  > "Running all 800 million pages through a Vision LLM at $0.25 per 1,000 pages costs $200,000 and blows past API quotas—even though 60% are clean digital PDFs. First, I run exact page SHA-256 and fuzzy MinHash or SimHash deduplication to drop our 12% near-duplicate boilerplate down to 704 million effective pages. Next, a sub-2-millisecond page router inspects text density, image area, and vector drawing ops to split traffic into four tiers: 60% native text extraction and 25% OCR run on a 67-worker CPU pool at 45 pages/sec; 10% complex multi-column tables go to GPU layout models reconstructing Markdown/HTML tables; and only the 5% visual charts and slides hit the Vision LLM on an 89-worker GPU/orchestration pool—dropping VLM spend 22× to $8,800 within 72 hours."
-- **Likely Follow-Up Probe:** *How do you keep a Vision LLM from misreading digits in a dense chart, and how do you handle a 50-row spreadsheet?*
-  - **Answer:** For charts and slides, use **dual-input grounding**—send *both* the `150 DPI` PNG and raw deterministic XML/OCR text tokens so the VLM maps spatial layout from pixels while copying exact numbers from text. For wide multi-row spreadsheets, store typed rows in Postgres/DuckDB for exact SQL lookup and embed only a natural-language schema + summary card in the vector DB.
+  > "Running a Vision LLM on all 800 million pages would cost roughly $200,000, so the core design pattern is complexity-routed parsing. First, source connectors drop raw files in cloud storage and send Claim-Check links over a queue. Before parsing, we drop ~12% near-duplicates with `MinHash` and skip unchanged pages with `SHA-256`. A cheap metadata router sends 85% of pages—digital text and scans—to CPU workers (`Text-Layer` and `OCR`), and routes only the 10% complex tables to a layout model and 5% visual slides/charts to a `VLM` grounded with XML text. That cuts `VLM` spend over 20× to ~$8,800 and finishes inside 72 hours with about 67 CPU workers and 89 GPU workers."
+- **Likely Follow-Up Probe:** *What breaks if an archive turns out to be 55% messy scans instead of 25%?*
+  - **Answer:** Slow `OCR` on CPU flips the bottleneck from the GPU fleet to the CPU pool (jumping past 200 CPU workers). Because CPU and GPU tiers run behind independent queues, I can autoscale CPU `OCR` pods independently without paying for idle GPUs.
 
-### Q2: "At 2 AM, an edited contract shrinks from 30 chunks to 22 leaving stale prices in search, and three giant corrupt PDFs crash-loop your entire worker fleet. What broke and how do you fix both?"
+### Q2: "A user deletes a confidential contract and edits another from 30 pages down to 22. How do you guarantee zero stale answers?"
 
-- **What the interviewer is testing:** Manifest-driven incremental consistency, zombie-chunk/tombstone handling, and poison-document (`DLQ`) isolation.
+- **What the interviewer is testing:** Incremental indexing correctness (`Document Manifest` + `Tombstones`), not naive in-place overwrites.
 - **How to answer simply:**
-  > "Two bugs hit at once. First, overwriting chunks in place by document ID and index leaves chunks 23 through 30 orphaned as zombie vectors whenever a document shrinks. Instead, I keep a transactional Document Manifest in Postgres mapping each `doc_id` to its `active_version` and `chunk_ids`. On edit, workers stage versioned chunks (`doc:v2:*`), flip `active_version` atomically, and purge `v1`'s chunk list—while delete events write immediately to a sub-50ms Redis Tombstone deny-set ahead of async vector cleanup. Second, giant corrupt PDFs triggered OOM kills before acking the queue, causing infinite redelivery. I use Claim-Check URIs in GCS, process single pages in memory/DPI-capped subprocesses (`150 DPI`, 30s timeout) with `concurrency = 1`, and set `max_delivery_attempts = 3` wired to a Dead Letter Queue."
-- **Likely Follow-Up Probe:** *What if a valid 600-page filing legitimately takes 4 minutes (exceeding a 60s ack deadline), or a source system drops a delete webhook?*
-  - **Answer:** Split oversized PDFs (`>50` pages) into page-range subtasks and run a background lease heartbeater that extends queue ack deadlines while pages progress. Never rely on webhooks alone for deletes—pair push events with a daily cursor reconciliation crawl that diffs source IDs and `etag`s against the Manifest DB.
+  > "In-place upserts leave orphaned zombie chunks 23 through 30 behind whenever a document shrinks. Instead, I keep a relational Document Manifest mapping each `doc_id` to its `active_version` and active `chunk_ids`. On an edit, workers write all 22 new chunks under `v2`, atomically flip `active_version` in one transaction, and delete the old `v1` chunk IDs afterward. On a delete, we immediately insert `doc_id` into a fast Redis Tombstone blocklist checked at query time—hiding the file in under 50 milliseconds while background workers purge the stored chunks."
+- **Likely Follow-Up Probe:** *What if a webhook from SharePoint or Google Drive is silently dropped?*
+  - **Answer:** Never rely solely on webhooks—pair real-time webhooks with a scheduled cursor reconciliation crawl that compares source ETags and deletion lists against the Document Manifest daily.
 
-### Q3: "How do you prevent confidential PII or cross-team documents from leaking through search, and how do you detect silent parsing bugs when workers report `HTTP 200 OK`?"
+### Q3: "Your ingestion dashboard shows 0% errors and 100% completion, yet users complain that financial numbers are missing. What went wrong?"
 
-- **What the interviewer is testing:** Ingest-time security (`PII` scrubbing + `ACL` capture) and semantic extraction observability beyond infrastructure `5xx` metrics.
+- **What the interviewer is testing:** Awareness of silent extraction failure modes and data-quality observability.
 - **How to answer simply:**
-  > "Once raw PII or an unauthorized file enters vector embeddings or caches, scrubbing it retroactively is painful. So before chunking or embedding, every page passes through deterministic secret/checksum regexes plus lightweight NER to mask or vault PII, and connectors capture `ACL` group lists atomically with the file—using default-deny (`[]`) if permissions are unresolved. To catch silent parsing bugs when crashes are zero, I emit per-page sanity signals—characters per page, alphanumeric-to-garbage ratio, and zero-chunk alerts on non-empty files—plus an async stratified QA sampler that renders 0.5% of daily pages and scores reading order and numerical accuracy with a high-tier VLM judge."
-- **Likely Follow-Up Probe:** *A manager revokes an employee's folder access in SharePoint without editing any file inside it. Why does your incremental content pipeline miss this, and how do you fix it?*
-  - **Answer:** Folder-level ACL inheritance changes do not alter child files' content hashes or `modified_at` timestamps, so content-delta crawls skip them. Subscribe to directory permission-change events and run a fast metadata-only ACL reconciliation sweep that updates the Manifest and retrieval ACL filter without re-parsing document bytes.
+  > "Parser libraries rarely throw exceptions when they fail semantically—they return empty strings on scanned PDFs, produce garbled text on broken font tables, or scramble multi-column numbers while returning `HTTP 200`. I fix this with two quality layers: first, per-page sanity metrics (`chars_per_page`, `alphanumeric_ratio`, and empty-page alerts) that auto-escalate suspicious pages to `OCR` or a layout model; second, daily stratified Ingestion QA Sampling where a `VLM` judge compares extracted text and tables against rendered page images on 0.5% of documents."
+- **Likely Follow-Up Probe:** *How do you keep one corrupt 600-DPI PDF from crashing every worker pod in a loop?*
+  - **Answer:** Process each file inside a memory- and timeout-bounded subprocess (capped at 150 DPI and 30s/page) and configure `max_delivery_attempts = 3` on the queue so repeat crashers quarantine automatically into a `DLQ`.
+
+### 60-Second Rapid Fire
+
+- **Q: Why does a whole-file `SHA-256` hash fall short on edited slide decks and copied memos?**
+  - **A:** Fixing one typo changes the whole-file hash; use per-page `SHA-256` to skip unchanged slides and `MinHash` / `SimHash` to drop near-duplicate copies.
+- **Q: How do you hide a deleted file in under 50 ms when vector cleanup takes minutes?**
+  - **A:** Add `doc_id` to a fast query-time `Tombstone` blocklist immediately while background jobs purge the chunk IDs recorded in the `Document Manifest`.
+- **Q: Why is `0%` crash rate a dangerous metric for document parsing?**
+  - **A:** Naive text extractors silently return empty strings on scans or scramble table columns without throwing an error—you must measure text-health metrics and sample-audit against page images.
