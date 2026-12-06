@@ -71,6 +71,36 @@ fun ArticleCalculatorCard(
       containerColor = containerColor,
       onContainerColor = onContainerColor,
     )
+    "session-22-ingestion" -> Session22IngestionCalculator(
+      heading = heading,
+      accentColor = accentColor,
+      containerColor = containerColor,
+      onContainerColor = onContainerColor,
+    )
+    "session-23-chunking" -> Session23ChunkingCalculator(
+      heading = heading,
+      accentColor = accentColor,
+      containerColor = containerColor,
+      onContainerColor = onContainerColor,
+    )
+    "session-24-embeddings" -> Session24EmbeddingsCalculator(
+      heading = heading,
+      accentColor = accentColor,
+      containerColor = containerColor,
+      onContainerColor = onContainerColor,
+    )
+    "session-05-vector-index" -> Session05VectorIndexCalculator(
+      heading = heading,
+      accentColor = accentColor,
+      containerColor = containerColor,
+      onContainerColor = onContainerColor,
+    )
+    "session-06-hybrid-rerank" -> Session06HybridRerankCalculator(
+      heading = heading,
+      accentColor = accentColor,
+      containerColor = containerColor,
+      onContainerColor = onContainerColor,
+    )
   }
 }
 
@@ -579,6 +609,448 @@ private fun Session21RooflineCalculator(
       KpiMetricTile("Eff. Tokens", "$effIn/$effOut", Modifier.weight(1f))
       KpiMetricTile("Streams", "${concurrentStreams.roundToInt()}", Modifier.weight(1f))
       KpiMetricTile("H100 GPUs", if (totalGpus > 0) "$totalGpus" else "TP≥4", Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Session22IngestionCalculator(
+  heading: String,
+  accentColor: Color,
+  containerColor: Color,
+  onContainerColor: Color,
+) {
+  var totalDocsM by remember { mutableFloatStateOf(100f) }
+  var ocrPct by remember { mutableFloatStateOf(25f) }
+  var vlmPct by remember { mutableFloatStateOf(5f) }
+  var dedupPct by remember { mutableFloatStateOf(12f) }
+  var backfillHours by remember { mutableFloatStateOf(72f) }
+  var cpuPagesPerSec by remember { mutableFloatStateOf(45f) }
+  var layoutPct by remember { mutableFloatStateOf(10f) }
+
+  val textPct = max(0.0, 100.0 - ocrPct - layoutPct - vlmPct)
+  val effDocs = totalDocsM.toDouble() * 1_000_000.0 * (1.0 - dedupPct / 100.0)
+  val totalPages = effDocs * 8.0
+  val cpuPages = totalPages * ((textPct + ocrPct) / 100.0)
+  val gpuPages = totalPages * ((layoutPct + vlmPct) / 100.0)
+  val vlmPages = totalPages * (vlmPct / 100.0)
+  val windowS = max(1.0, backfillHours.toDouble() * 3600.0)
+
+  val cpuWorkers = ceil((cpuPages / (windowS * max(1.0, cpuPagesPerSec.toDouble()))) * 1.3).toInt()
+  val gpuWorkers = ceil((gpuPages / (windowS * 6.0)) * 1.3).toInt()
+  val bindingLimit = if (gpuWorkers >= cpuWorkers) "GPU Layout/VLM Fleet" else "CPU Text/OCR Fleet"
+  val vlmCostUsd = (vlmPages / 1000.0) * 0.25
+  val maxWorkers = max(1.0, max(cpuWorkers, gpuWorkers).toDouble())
+
+  CalculatorShell(
+    heading = heading.ifBlank { "Live Ingestion Fleet Sizer" },
+    subtitle = "Synced 1:1 with size_ingestion_pipeline() Python code",
+    accentColor = accentColor,
+    containerColor = containerColor,
+    onContainerColor = onContainerColor,
+    presets = listOf(
+      "Balanced Mix" to {
+        totalDocsM = 100f; ocrPct = 25f; layoutPct = 10f; vlmPct = 5f
+        dedupPct = 12f; backfillHours = 72f; cpuPagesPerSec = 45f
+      },
+      "Scan-Heavy Archive" to {
+        totalDocsM = 100f; ocrPct = 55f; layoutPct = 7f; vlmPct = 3f
+        dedupPct = 12f; backfillHours = 72f; cpuPagesPerSec = 15f
+      },
+    ),
+  ) {
+    CalcSliderRow("Total Docs", "${totalDocsM.roundToInt()}M", totalDocsM, 10f, 200f, { totalDocsM = (it / 10f).roundToInt() * 10f }, accentColor)
+    CalcSliderRow("OCR Scan Share", "${ocrPct.roundToInt()}%", ocrPct, 5f, 65f, { ocrPct = (it / 5f).roundToInt() * 5f }, accentColor)
+    CalcSliderRow("VLM Visual Share", "${vlmPct.roundToInt()}%", vlmPct, 1f, 25f, { vlmPct = it.roundToInt().toFloat() }, accentColor)
+    CalcSliderRow("Backfill Window", "${backfillHours.roundToInt()}h", backfillHours, 12f, 168f, { backfillHours = (it / 12f).roundToInt() * 12f }, accentColor)
+    CalcSliderRow("CPU Speed", "${cpuPagesPerSec.roundToInt()} pg/s", cpuPagesPerSec, 10f, 80f, { cpuPagesPerSec = (it / 5f).roundToInt() * 5f }, accentColor)
+
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "Binding Limit: $bindingLimit",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = accentColor,
+        )
+        BindingLimitBar(
+          label = "GPU Layout/VLM Pool",
+          valueText = "$gpuWorkers workers",
+          fraction = (gpuWorkers / maxWorkers).toFloat(),
+          isBinding = bindingLimit == "GPU Layout/VLM Fleet",
+          accentColor = accentColor,
+        )
+        BindingLimitBar(
+          label = "CPU Text/OCR Pool",
+          valueText = "$cpuWorkers workers",
+          fraction = (cpuWorkers / maxWorkers).toFloat(),
+          isBinding = bindingLimit == "CPU Text/OCR Fleet",
+          accentColor = accentColor,
+        )
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      KpiMetricTile("Eff. Pages", String.format(Locale.US, "%.0fM", totalPages / 1e6), Modifier.weight(1f))
+      KpiMetricTile("VLM Spend", String.format(Locale.US, "$%,.0f", vlmCostUsd), Modifier.weight(1f))
+      KpiMetricTile("Total Pods", "${cpuWorkers + gpuWorkers}", Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Session23ChunkingCalculator(
+  heading: String,
+  accentColor: Color,
+  containerColor: Color,
+  onContainerColor: Color,
+) {
+  var chunkTokens by remember { mutableFloatStateOf(512f) }
+  var overlapPct by remember { mutableFloatStateOf(15f) }
+  var topK by remember { mutableFloatStateOf(10f) }
+  var parentMult by remember { mutableFloatStateOf(2.0f) }
+  var ramBudgetGb by remember { mutableFloatStateOf(300f) }
+
+  val stride = max(64, floor(chunkTokens.toDouble() * (1.0 - overlapPct / 100.0)).toInt())
+  val chunksPerDoc = ceil(3200.0 / stride).toInt()
+  val totalChunks = 10_000_000.0 * chunksPerDoc
+  val indexRamGb = (totalChunks * 1536.0 * 1.0 * 1.5) / 1e9
+  val retrievedTokens = floor(topK.toDouble() * chunkTokens.toDouble() * parentMult.toDouble()).toInt()
+  val ramUtilPct = (indexRamGb / max(1.0, ramBudgetGb.toDouble())) * 100.0
+  val ctxUtilPct = (retrievedTokens / 8000.0) * 100.0
+  val bindingLimit = if (ctxUtilPct >= ramUtilPct) "Context Token Budget" else "Index RAM Budget"
+  val overBudget = indexRamGb > ramBudgetGb || retrievedTokens > 8000
+
+  CalculatorShell(
+    heading = heading.ifBlank { "Live Chunking RAM vs. Context Sizer" },
+    subtitle = "Synced 1:1 with evaluate_chunking() Python code",
+    accentColor = accentColor,
+    containerColor = containerColor,
+    onContainerColor = onContainerColor,
+    presets = listOf(
+      "Baseline 512t" to {
+        chunkTokens = 512f; overlapPct = 15f; topK = 10f; parentMult = 2.0f; ramBudgetGb = 300f
+      },
+      "Small-Child 256t" to {
+        chunkTokens = 256f; overlapPct = 15f; topK = 10f; parentMult = 2.0f; ramBudgetGb = 300f
+      },
+    ),
+  ) {
+    CalcSliderRow("Chunk Size", "${chunkTokens.roundToInt()} tok", chunkTokens, 128f, 1024f, { chunkTokens = (it / 64f).roundToInt() * 64f }, accentColor)
+    CalcSliderRow("Overlap", "${overlapPct.roundToInt()}%", overlapPct, 0f, 30f, { overlapPct = (it / 5f).roundToInt() * 5f }, accentColor)
+    CalcSliderRow("Top-K Hits", "${topK.roundToInt()} chunks", topK, 4f, 24f, { topK = it.roundToInt().toFloat() }, accentColor)
+    CalcSliderRow("Parent Expansion", String.format(Locale.US, "%.1f×", parentMult), parentMult, 1.0f, 4.0f, { parentMult = (it * 2f).roundToInt() / 2f }, accentColor)
+
+    Surface(
+      shape = RoundedCornerShape(18.dp),
+      color = if (overBudget) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "Binding Limit: $bindingLimit" + if (overBudget) " (Over Budget)" else " (Healthy)",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = if (overBudget) MaterialTheme.colorScheme.error else accentColor,
+        )
+        BindingLimitBar(
+          label = "Context Budget (8K)",
+          valueText = "$retrievedTokens tok (${String.format(Locale.US, "%.0f%%", ctxUtilPct)})",
+          fraction = (ctxUtilPct / 100.0).toFloat(),
+          isBinding = bindingLimit == "Context Token Budget",
+          accentColor = accentColor,
+        )
+        BindingLimitBar(
+          label = "Index RAM (${ramBudgetGb.roundToInt()} GB)",
+          valueText = "${String.format(Locale.US, "%.1f", indexRamGb)} GB (${String.format(Locale.US, "%.0f%%", ramUtilPct)})",
+          fraction = (ramUtilPct / 100.0).toFloat(),
+          isBinding = bindingLimit == "Index RAM Budget",
+          accentColor = accentColor,
+        )
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      KpiMetricTile("Stride", "$stride tok", Modifier.weight(1f))
+      KpiMetricTile("Chunks/Doc", "$chunksPerDoc", Modifier.weight(1f))
+      KpiMetricTile("Total Vectors", String.format(Locale.US, "%.0fM", totalChunks / 1e6), Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Session24EmbeddingsCalculator(
+  heading: String,
+  accentColor: Color,
+  containerColor: Color,
+  onContainerColor: Color,
+) {
+  var newDims by remember { mutableIntStateOf(512) }
+  var newBytes by remember { mutableIntStateOf(1) }
+  var numGpus by remember { mutableFloatStateOf(24f) }
+  var chunksPerSecPerGpu by remember { mutableFloatStateOf(1200f) }
+  var slaHours by remember { mutableFloatStateOf(72f) }
+  var ramBudgetGb by remember { mutableFloatStateOf(850f) }
+
+  val oldRamGb = (100_000_000.0 * 1536.0 * 4.0 * 1.5) / 1e9
+  val newRamGb = (100_000_000.0 * newDims * newBytes * 1.5) / 1e9
+  val shadowPeakRamGb = oldRamGb + newRamGb
+  val ramUtilPct = (shadowPeakRamGb / max(1.0, ramBudgetGb.toDouble())) * 100.0
+  val backfillHours = 100_000_000.0 / (max(1.0, chunksPerSecPerGpu.toDouble()) * max(1.0, numGpus.toDouble()) * 3600.0)
+  val slaUtilPct = (backfillHours / max(1.0, slaHours.toDouble())) * 100.0
+  val bindingLimit = if (ramUtilPct >= slaUtilPct) "Shadow Migration Peak RAM" else "Backfill GPU Time SLA"
+  val savingsPct = ((oldRamGb - newRamGb) / oldRamGb) * 100.0
+  val overLimit = shadowPeakRamGb > ramBudgetGb || backfillHours > slaHours
+
+  CalculatorShell(
+    heading = heading.ifBlank { "Live Matryoshka & Shadow Migration Sizer" },
+    subtitle = "Synced 1:1 with plan_embedding_migration() Python code",
+    accentColor = accentColor,
+    containerColor = containerColor,
+    onContainerColor = onContainerColor,
+    presets = listOf(
+      "24-GPU Matryoshka" to {
+        newDims = 512; newBytes = 1; numGpus = 24f; chunksPerSecPerGpu = 1200f; slaHours = 72f; ramBudgetGb = 850f
+      },
+      "2-GPU Tight SLA" to {
+        newDims = 512; newBytes = 1; numGpus = 2f; chunksPerSecPerGpu = 300f; slaHours = 24f; ramBudgetGb = 1200f
+      },
+    ),
+  ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      listOf(256 to "256-d", 512 to "512-d (MRL)", 1536 to "1536-d").forEach { (d, lbl) ->
+        val selected = newDims == d
+        Surface(
+          shape = CircleShape,
+          color = if (selected) accentColor else MaterialTheme.colorScheme.surface,
+          modifier = Modifier.weight(1f).clip(CircleShape).clickable { newDims = d },
+        ) {
+          Text(
+            text = lbl,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+          )
+        }
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      listOf(1 to "INT8 (1B)", 2 to "FP16 (2B)", 4 to "FP32 (4B)").forEach { (b, lbl) ->
+        val selected = newBytes == b
+        Surface(
+          shape = CircleShape,
+          color = if (selected) accentColor else MaterialTheme.colorScheme.surface,
+          modifier = Modifier.weight(1f).clip(CircleShape).clickable { newBytes = b },
+        ) {
+          Text(
+            text = lbl,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+          )
+        }
+      }
+    }
+
+    CalcSliderRow("Backfill GPUs", "${numGpus.roundToInt()} GPUs", numGpus, 2f, 48f, { numGpus = (it / 2f).roundToInt() * 2f }, accentColor)
+    CalcSliderRow("Cluster RAM Budget", "${ramBudgetGb.roundToInt()} GB", ramBudgetGb, 500f, 1500f, { ramBudgetGb = (it / 50f).roundToInt() * 50f }, accentColor)
+
+    Surface(
+      shape = RoundedCornerShape(18.dp),
+      color = if (overLimit) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "Binding Limit: $bindingLimit",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = if (overLimit) MaterialTheme.colorScheme.error else accentColor,
+        )
+        BindingLimitBar(
+          label = "Shadow Peak RAM (v1 + v2)",
+          valueText = String.format(Locale.US, "%.1f GB (%.0f%%)", shadowPeakRamGb, ramUtilPct),
+          fraction = (ramUtilPct / 100.0).toFloat(),
+          isBinding = bindingLimit == "Shadow Migration Peak RAM",
+          accentColor = accentColor,
+        )
+        BindingLimitBar(
+          label = "GPU Backfill Time",
+          valueText = String.format(Locale.US, "%.2fh / %.0fh", backfillHours, slaHours),
+          fraction = (slaUtilPct / 100.0).toFloat(),
+          isBinding = bindingLimit == "Backfill GPU Time SLA",
+          accentColor = accentColor,
+        )
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      KpiMetricTile("New RAM", String.format(Locale.US, "%.1f GB", newRamGb), Modifier.weight(1f))
+      KpiMetricTile("Savings", String.format(Locale.US, "%.1f%%", savingsPct), Modifier.weight(1f))
+      KpiMetricTile("Backfill", String.format(Locale.US, "%.2fh", backfillHours), Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Session05VectorIndexCalculator(
+  heading: String,
+  accentColor: Color,
+  containerColor: Color,
+  onContainerColor: Color,
+) {
+  var bytesPerDim by remember { mutableDoubleStateOf(1.0) }
+  var hnswM by remember { mutableFloatStateOf(16f) }
+  var peakQps by remember { mutableFloatStateOf(150f) }
+  var filterPct by remember { mutableFloatStateOf(10f) }
+
+  val vectorGb = (100_000_000.0 * 1536.0 * bytesPerDim) / 1e9
+  val graphGb = (100_000_000.0 * hnswM.toDouble() * 8.0 * 1.3) / 1e9
+  val totalIndexGb = vectorGb + graphGb
+  val shardsRam = ceil(totalIndexGb / 64.0).toInt()
+  val shardsQps = ceil((peakQps.toDouble() / 250.0) * 1.3).toInt()
+  val shardsNeeded = max(shardsRam, shardsQps)
+  val bindingLimit = if (shardsRam >= shardsQps) "Shard RAM Capacity" else "Shard QPS Throughput"
+  val postFilterSurvivors = (20.0 * (filterPct / 100.0) * 10.0).roundToInt() / 10.0
+  val maxShards = max(1.0, shardsNeeded.toDouble())
+
+  CalculatorShell(
+    heading = heading.ifBlank { "Live 100M Vector Index & Filter Sizer" },
+    subtitle = "Synced 1:1 with size_vector_index() Python code",
+    accentColor = accentColor,
+    containerColor = containerColor,
+    onContainerColor = onContainerColor,
+    presets = listOf(
+      "INT8 Baseline" to { bytesPerDim = 1.0; hnswM = 16f; peakQps = 150f; filterPct = 10f },
+      "FP32 Raw" to { bytesPerDim = 4.0; hnswM = 16f; peakQps = 150f; filterPct = 10f },
+      "Binary + 450 QPS" to { bytesPerDim = 0.125; hnswM = 16f; peakQps = 450f; filterPct = 1f },
+    ),
+  ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+      listOf(4.0 to "FP32", 2.0 to "FP16", 1.0 to "INT8", 0.125 to "Binary").forEach { (b, lbl) ->
+        val selected = bytesPerDim == b
+        Surface(
+          shape = CircleShape,
+          color = if (selected) accentColor else MaterialTheme.colorScheme.surface,
+          modifier = Modifier.weight(1f).clip(CircleShape).clickable { bytesPerDim = b },
+        ) {
+          Text(
+            text = lbl,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+          )
+        }
+      }
+    }
+
+    CalcSliderRow("HNSW M (Links)", "M = ${hnswM.roundToInt()}", hnswM, 8f, 64f, { hnswM = (it / 8f).roundToInt() * 8f }, accentColor)
+    CalcSliderRow("Peak QPS", "${peakQps.roundToInt()} QPS", peakQps, 50f, 600f, { peakQps = (it / 50f).roundToInt() * 50f }, accentColor)
+    CalcSliderRow("Filter Selectivity", "${filterPct.roundToInt()}%", filterPct, 1f, 50f, { filterPct = it.roundToInt().toFloat() }, accentColor)
+
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "Binding Limit: $bindingLimit → $shardsNeeded shards",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = accentColor,
+        )
+        BindingLimitBar(
+          label = "Shard RAM (64 GB/shard)",
+          valueText = "$shardsRam shards (${String.format(Locale.US, "%.1f", totalIndexGb)} GB)",
+          fraction = (shardsRam / maxShards).toFloat(),
+          isBinding = bindingLimit == "Shard RAM Capacity",
+          accentColor = accentColor,
+        )
+        BindingLimitBar(
+          label = "Shard QPS (250 QPS/shard)",
+          valueText = "$shardsQps shards (${peakQps.roundToInt()} QPS)",
+          fraction = (shardsQps / maxShards).toFloat(),
+          isBinding = bindingLimit == "Shard QPS Throughput",
+          accentColor = accentColor,
+        )
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      KpiMetricTile("Vectors", String.format(Locale.US, "%.1f GB", vectorGb), Modifier.weight(1f))
+      KpiMetricTile("Graph Links", String.format(Locale.US, "%.1f GB", graphGb), Modifier.weight(1f))
+      KpiMetricTile("Post-Filter Hits", "$postFilterSurvivors / 20", Modifier.weight(1f))
+    }
+  }
+}
+
+@Composable
+private fun Session06HybridRerankCalculator(
+  heading: String,
+  accentColor: Color,
+  containerColor: Color,
+  onContainerColor: Color,
+) {
+  var peakQps by remember { mutableFloatStateOf(80f) }
+  var rerankK by remember { mutableFloatStateOf(100f) }
+  var batchSize by remember { mutableFloatStateOf(32f) }
+  var msPerBatch by remember { mutableFloatStateOf(38f) }
+
+  val stage1Ms = max(35.0, 45.0) + 5.0
+  val batchesPerQuery = ceil(rerankK.toDouble() / max(1.0, batchSize.toDouble())).toInt()
+  val stage2Ms = batchesPerQuery * msPerBatch.toDouble()
+  val totalMs = stage1Ms + stage2Ms
+  val utilPct = (totalMs / 350.0) * 100.0
+  val rerankGpus = ceil(((peakQps.toDouble() * batchesPerQuery) / 26.0) * 1.3).toInt()
+  val overBudget = totalMs > 350.0
+
+  CalculatorShell(
+    heading = heading.ifBlank { "Live Hybrid & Reranker Latency Sizer" },
+    subtitle = "Synced 1:1 with size_hybrid_rerank() Python code",
+    accentColor = accentColor,
+    containerColor = containerColor,
+    onContainerColor = onContainerColor,
+    presets = listOf(
+      "Baseline Top-100" to { peakQps = 80f; rerankK = 100f; batchSize = 32f; msPerBatch = 38f },
+      "Overloaded Top-250" to { peakQps = 80f; rerankK = 250f; batchSize = 32f; msPerBatch = 38f },
+    ),
+  ) {
+    CalcSliderRow("Peak QPS", "${peakQps.roundToInt()} QPS", peakQps, 20f, 200f, { peakQps = (it / 20f).roundToInt() * 20f }, accentColor)
+    CalcSliderRow("Stage 2 Rerank K", "Top ${rerankK.roundToInt()}", rerankK, 20f, 300f, { rerankK = (it / 10f).roundToInt() * 10f }, accentColor)
+    CalcSliderRow("GPU Batch Size", "${batchSize.roundToInt()} pairs", batchSize, 16f, 64f, { batchSize = (it / 8f).roundToInt() * 8f }, accentColor)
+    CalcSliderRow("Time / Batch", "${msPerBatch.roundToInt()} ms", msPerBatch, 15f, 60f, { msPerBatch = it.roundToInt().toFloat() }, accentColor)
+
+    Surface(
+      shape = RoundedCornerShape(18.dp),
+      color = if (overBudget) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = if (overBudget) "Over 350ms P99 Budget (${totalMs.roundToInt()} ms)" else "Within 350ms P99 Budget (${totalMs.roundToInt()} ms)",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = if (overBudget) MaterialTheme.colorScheme.error else accentColor,
+        )
+        BindingLimitBar(
+          label = "Stage 1 (BM25 || Dense + RRF)",
+          valueText = "${stage1Ms.roundToInt()} ms",
+          fraction = (stage1Ms / 350.0).toFloat(),
+          isBinding = false,
+          accentColor = accentColor,
+        )
+        BindingLimitBar(
+          label = "Stage 2 Cross-Encoder ($batchesPerQuery batches)",
+          valueText = "${stage2Ms.roundToInt()} ms (${String.format(Locale.US, "%.0f%%", utilPct)} total)",
+          fraction = (totalMs / 350.0).toFloat(),
+          isBinding = true,
+          accentColor = accentColor,
+        )
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+      KpiMetricTile("Total P99", "${totalMs.roundToInt()} ms", Modifier.weight(1f))
+      KpiMetricTile("Batches/Q", "$batchesPerQuery", Modifier.weight(1f))
+      KpiMetricTile("Rerank GPUs", "$rerankGpus", Modifier.weight(1f))
     }
   }
 }

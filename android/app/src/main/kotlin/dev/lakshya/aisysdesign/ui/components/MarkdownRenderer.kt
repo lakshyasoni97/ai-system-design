@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -57,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.lakshya.aisysdesign.data.GlossaryEntry
+import dev.lakshya.aisysdesign.data.GlossaryIndex
 import dev.lakshya.aisysdesign.data.ThemeMode
 import kotlin.math.ceil
 
@@ -70,6 +73,13 @@ data class ReaderTypographyConfig(
 )
 
 val LocalReaderTypography = compositionLocalOf { ReaderTypographyConfig() }
+
+data class GlossaryUiState(
+  val index: GlossaryIndex = GlossaryIndex.EMPTY,
+  val onSelectTerm: (GlossaryEntry) -> Unit = {},
+)
+
+val LocalGlossaryState = compositionLocalOf { GlossaryUiState() }
 
 data class ClozeState(
   val isRecallMode: Boolean = false,
@@ -119,16 +129,65 @@ fun renderInlineMarkdown(
   val hiddenBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
   val hiddenFg = MaterialTheme.colorScheme.onPrimaryContainer
   val revealedBg = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+  val glossaryLinkColor = MaterialTheme.colorScheme.primary
   val bionicEnabled = allowBionic && LocalReaderTypography.current.bionicReading
+  val glossaryState = LocalGlossaryState.current
+  val seenGlossaryTerms = mutableSetOf<String>()
 
   return buildAnnotatedString {
     var idx = 0
     var codeIndex = 0
+    var glossaryClickIdx = 0
     val plainBuf = StringBuilder()
+
+    fun appendGlossaryAware(text: String, allowBionicHere: Boolean, isBold: Boolean = false) {
+      val regex = glossaryState.index.regex
+      if (regex == null || text.isEmpty()) {
+        if (isBold) {
+          withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) }
+        } else {
+          appendPlainWithBionic(text, allowBionicHere)
+        }
+        return
+      }
+      var lastIdx = 0
+      for (match in regex.findAll(text)) {
+        val prefix = match.groupValues[1]
+        val matched = match.groupValues[2]
+        val termStart = match.range.first + prefix.length
+        val termEnd = termStart + matched.length
+        val entry = glossaryState.index.lookupExact(matched) ?: continue
+        if (entry.term in seenGlossaryTerms) continue
+        seenGlossaryTerms += entry.term
+        if (termStart > lastIdx) {
+          val before = text.substring(lastIdx, termStart)
+          if (isBold) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(before) }
+          else appendPlainWithBionic(before, allowBionicHere)
+        }
+        val tag = "glossary:$idPrefix:${glossaryClickIdx++}"
+        withLink(LinkAnnotation.Clickable(tag = tag) { glossaryState.onSelectTerm(entry) }) {
+          withStyle(
+            SpanStyle(
+              color = glossaryLinkColor,
+              fontWeight = if (isBold) FontWeight.Bold else FontWeight.Medium,
+              textDecoration = TextDecoration.Underline,
+            )
+          ) {
+            append(matched)
+          }
+        }
+        lastIdx = termEnd
+      }
+      if (lastIdx < text.length) {
+        val tail = text.substring(lastIdx)
+        if (isBold) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(tail) }
+        else appendPlainWithBionic(tail, allowBionicHere)
+      }
+    }
 
     fun flushPlain() {
       if (plainBuf.isNotEmpty()) {
-        appendPlainWithBionic(plainBuf.toString(), bionicEnabled)
+        appendGlossaryAware(plainBuf.toString(), bionicEnabled, isBold = false)
         plainBuf.clear()
       }
     }
@@ -139,9 +198,7 @@ fun renderInlineMarkdown(
           val end = raw.indexOf("**", idx + 2)
           if (end != -1) {
             flushPlain()
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-              append(raw.substring(idx + 2, end))
-            }
+            appendGlossaryAware(raw.substring(idx + 2, end), allowBionicHere = false, isBold = true)
             idx = end + 2
           } else {
             plainBuf.append("**")
@@ -155,15 +212,21 @@ fun renderInlineMarkdown(
             val codeText = raw.substring(idx + 1, end)
             val clozeId = "$idPrefix:${codeIndex++}:${codeText.hashCode()}"
             if (!clozeState.isRecallMode) {
-              withStyle(
-                SpanStyle(
-                  fontFamily = FontFamily.Monospace,
-                  background = codeBg,
-                  color = codeFg,
-                  fontSize = 13.sp,
-                )
-              ) {
-                append(" $codeText ")
+              val matchedEntry = glossaryState.index.lookupExact(codeText)
+              val pillStyle = SpanStyle(
+                fontFamily = FontFamily.Monospace,
+                background = codeBg,
+                color = codeFg,
+                fontSize = 13.sp,
+                textDecoration = if (matchedEntry != null) TextDecoration.Underline else TextDecoration.None,
+              )
+              if (matchedEntry != null) {
+                val tag = "glossary-code:$idPrefix:${glossaryClickIdx++}"
+                withLink(LinkAnnotation.Clickable(tag = tag) { glossaryState.onSelectTerm(matchedEntry) }) {
+                  withStyle(pillStyle) { append(" $codeText ") }
+                }
+              } else {
+                withStyle(pillStyle) { append(" $codeText ") }
               }
             } else {
               val isRevealed = clozeId in clozeState.revealedIds

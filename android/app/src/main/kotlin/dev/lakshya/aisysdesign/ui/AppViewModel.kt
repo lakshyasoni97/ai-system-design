@@ -199,6 +199,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
   fun loadMarkdown(itemType: String, itemId: String): String =
     portalRepo.loadMarkdown(itemType, itemId)
 
+  fun loadGlobalGlossary() =
+    dev.lakshya.aisysdesign.data.GlossaryMatcher.parseGlobalGlossary(portalRepo.loadGlossaryJson())
+
   fun getModuleMetaForItem(itemType: String, itemId: String): ModuleExportMeta {
     val cat = _catalog.value
     if (itemType == "fundamental") {

@@ -216,6 +216,8 @@ fun MainNavigation(vm: AppViewModel) {
               vm.getModuleMetaForItem(key.itemType, key.itemId)
             }
 
+            val globalGlossary = remember(catalog) { vm.loadGlobalGlossary() }
+
             ReaderScreen(
               itemType = key.itemType,
               itemId = key.itemId,
@@ -227,6 +229,7 @@ fun MainNavigation(vm: AppViewModel) {
               scratchpadNote = studyState.scratchpadNotes[key.itemId].orEmpty(),
               highlights = itemHighlights,
               resources = resources,
+              globalGlossary = globalGlossary,
               quizzes = itemQuizzes,
               quizResults = studyState.quizResults,
               quizCount = quizCount,

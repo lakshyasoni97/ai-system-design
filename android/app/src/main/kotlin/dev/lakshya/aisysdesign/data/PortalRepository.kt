@@ -188,6 +188,14 @@ class PortalRepository(private val context: Context) {
     )
   }
 
+  fun loadGlossaryJson(): String {
+    return try {
+      readContentOrAsset("data/glossary.json")
+    } catch (_: Exception) {
+      "[]"
+    }
+  }
+
   fun loadMarkdown(itemType: String, itemId: String): String {
     val folder = if (itemType == "fundamental") "fundamentals" else "sessions"
     val cleanId = itemId.removeSuffix(".md")

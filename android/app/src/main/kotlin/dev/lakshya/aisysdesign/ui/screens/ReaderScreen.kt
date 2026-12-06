@@ -113,6 +113,10 @@ import dev.lakshya.aisysdesign.ui.components.ExplainInLayersCard
 import dev.lakshya.aisysdesign.ui.components.InlineFastTrackQuizCard
 import dev.lakshya.aisysdesign.ui.components.InterviewQAGroupCard
 import dev.lakshya.aisysdesign.ui.components.JargonTableCard
+import dev.lakshya.aisysdesign.data.GlossaryEntry
+import dev.lakshya.aisysdesign.data.GlossaryMatcher
+import dev.lakshya.aisysdesign.ui.components.GlossaryUiState
+import dev.lakshya.aisysdesign.ui.components.LocalGlossaryState
 import dev.lakshya.aisysdesign.ui.components.LocalReaderTypography
 import dev.lakshya.aisysdesign.ui.components.MarkdownBlockView
 import dev.lakshya.aisysdesign.ui.components.RapidFireCard
@@ -154,6 +158,7 @@ fun ReaderScreen(
   scratchpadNote: String,
   highlights: List<TextHighlight>,
   resources: List<StudyResource>,
+  globalGlossary: List<GlossaryEntry> = emptyList(),
   quizzes: List<QuizQuestion> = emptyList(),
   quizResults: Map<String, QuizAttempt> = emptyMap(),
   quizCount: Int,
@@ -318,7 +323,21 @@ fun ReaderScreen(
     }
   }
 
-  CompositionLocalProvider(LocalReaderTypography provides readerTypoConfig) {
+  var selectedGlossaryTerm by remember { mutableStateOf<GlossaryEntry?>(null) }
+  val glossaryIndex = remember(parsedArticle, globalGlossary) {
+    GlossaryMatcher.buildIndex(
+      globalEntries = globalGlossary,
+      articleEntries = GlossaryMatcher.extractArticleJargon(parsedArticle),
+    )
+  }
+
+  CompositionLocalProvider(
+    LocalReaderTypography provides readerTypoConfig,
+    LocalGlossaryState provides GlossaryUiState(
+      index = glossaryIndex,
+      onSelectTerm = { selectedGlossaryTerm = it },
+    ),
+  ) {
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
     topBar = {
@@ -1182,6 +1201,62 @@ fun ReaderScreen(
   }
 
   // Long-Press Highlight Sheet
+  selectedGlossaryTerm?.let { entry ->
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+      onDismissRequest = { selectedGlossaryTerm = null },
+      sheetState = sheetState,
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 22.dp)
+          .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+          Text(
+            text = if (entry.isArticleLocal) "Article Jargon" else "AI Systems Glossary",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+          )
+        }
+        Text(
+          text = entry.term,
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (entry.plain.isNotBlank()) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = "Plain English: ${entry.plain}",
+              style = MaterialTheme.typography.labelLarge,
+              color = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+          }
+        }
+        Text(
+          text = entry.definition,
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          lineHeight = 24.sp,
+        )
+      }
+    }
+  }
+
   highlightDraft?.let { initialQuote ->
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var quoteText by remember(initialQuote) { mutableStateOf(initialQuote) }
