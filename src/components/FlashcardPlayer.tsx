@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { FlashcardRating, useProgress } from "./ProgressProvider";
+import { KokoroListenButton } from "./KokoroTtsContext";
 
 export interface FlashcardItem {
   id: string;
@@ -688,15 +689,29 @@ export default function FlashcardPlayer({
                 )}
               </div>
 
-              {!compact && (
-                <Link
-                  href={sessionHref}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary transition-colors shrink-0"
-                >
-                  <span>{activeCard.sessionId}</span>
-                  <ExternalLink className="h-3 w-3" />
-                </Link>
-              )}
+              <div className="flex items-center gap-2 shrink-0">
+                <KokoroListenButton
+                  compact
+                  id={`flashcard:${activeCard.id}:${isFlipped ? "qa" : "q"}`}
+                  title={`Flashcard · ${activeCard.sessionId}`}
+                  subtitle={isFlipped ? "Question & Answer" : "Question"}
+                  label="Listen"
+                  getText={() =>
+                    isFlipped
+                      ? `Question: ${activeCard.question}.\n\nAnswer: ${activeCard.answer}`
+                      : `Question: ${activeCard.question}`
+                  }
+                />
+                {!compact && (
+                  <Link
+                    href={sessionHref}
+                    className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-primary transition-colors shrink-0"
+                  >
+                    <span>{activeCard.sessionId}</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
 

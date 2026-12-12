@@ -9,6 +9,8 @@ import TradeoffTable from "./TradeoffTable";
 import HighlightableArticle from "./HighlightableArticle";
 import CodeBlock from "./CodeBlock";
 import ReadingPathBar from "./ReadingPathBar";
+import { KokoroListenButton } from "./KokoroTtsContext";
+import { buildArticleSpeechText } from "@/lib/speechText";
 import ArticleCalculatorBlock from "./ArticleCalculators";
 import GlossaryTerm from "./GlossaryTerm";
 import { useFocusMode } from "./FocusModeContext";
@@ -806,6 +808,20 @@ export default function MarkdownArticle({
             totalMinutes={parsed.totalMinutes}
             activeTab={activeTab}
             onSelectTab={(tab) => setActiveTab(tab)}
+            listenConfig={{
+              id: `${sourceId || articleTitle || "article"}:${activeTab}`,
+              title: articleTitle || sourceTitle || "Study Topic",
+              subtitle:
+                activeTab === "all"
+                  ? "Full View"
+                  : STUDY_TABS.find((t) => t.id === activeTab)?.label || "Study Tier",
+              getText: () =>
+                buildArticleSpeechText(
+                  articleTitle || sourceTitle || "",
+                  content,
+                  activeTab
+                ),
+            }}
           />
 
           {/* Compact Mobile Quick Headings Trigger right above content */}
@@ -869,13 +885,23 @@ export default function MarkdownArticle({
                         >
                           {section.title}
                         </h2>
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${tierStyle.badge}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${tierStyle.dot}`} />
-                          <span>{tierMeta?.shortLabel}</span>
-                          {tierMeta?.optional && <span>· Optional</span>}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <KokoroListenButton
+                            compact
+                            id={`${sourceId || "article"}:sec:${section.id}`}
+                            title={section.title}
+                            subtitle={articleTitle || sourceTitle}
+                            getText={() => `${section.title}.\n\n${section.markdown}`}
+                            label="Listen"
+                          />
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${tierStyle.badge}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${tierStyle.dot}`} />
+                            <span>{tierMeta?.shortLabel}</span>
+                            {tierMeta?.optional && <span>· Optional</span>}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="space-y-2 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">

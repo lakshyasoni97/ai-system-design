@@ -11,8 +11,8 @@ android {
     applicationId = "dev.lakshya.aisysdesign"
     minSdk = 26
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.5"
+    versionCode = 5
+    versionName = "1.6"
   }
 
   buildTypes {
@@ -83,6 +83,10 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // On-device Kokoro-82M Neural TTS (Sherpa-ONNX JNI + tar.bz2 extraction)
+  implementation("com.k2fsa.sherpa.onnx:sherpa-onnx:${libs.versions.sherpaOnnx.get()}@aar")
+  implementation("org.apache.commons:commons-compress:${libs.versions.commonsCompress.get()}")
 }
 
 val syncPortalAssets = tasks.register<Sync>("syncPortalAssets") {

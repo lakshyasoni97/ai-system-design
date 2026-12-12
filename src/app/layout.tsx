@@ -4,6 +4,7 @@ import { ProgressProvider } from "@/components/ProgressProvider";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ReaderPreferencesProvider } from "@/components/ReaderPreferencesContext";
 import { FocusModeProvider } from "@/components/FocusModeContext";
+import { KokoroTtsProvider } from "@/components/KokoroTtsContext";
 import Sidebar from "@/components/Sidebar";
 import ReaderComfortOverlays from "@/components/ReaderComfortOverlays";
 
@@ -94,8 +95,10 @@ export default function RootLayout({
           <ReaderPreferencesProvider>
             <ProgressProvider>
               <FocusModeProvider>
-                <Sidebar>{children}</Sidebar>
-                <ReaderComfortOverlays />
+                <KokoroTtsProvider>
+                  <Sidebar>{children}</Sidebar>
+                  <ReaderComfortOverlays />
+                </KokoroTtsProvider>
               </FocusModeProvider>
             </ProgressProvider>
           </ReaderPreferencesProvider>

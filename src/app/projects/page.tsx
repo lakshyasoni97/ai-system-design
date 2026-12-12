@@ -20,6 +20,7 @@ import {
 import projectsData from "@/data/projects.json";
 import MermaidDiagram from "@/components/MermaidDiagram";
 import { CopyForNotebookButton } from "@/components/CopyForNotebookButton";
+import { KokoroListenButton } from "@/components/KokoroTtsContext";
 import { formatProjectForNotebookLm } from "@/lib/notebookLmExport";
 
 function ProjectsDefenseContent() {
@@ -138,6 +139,22 @@ function ProjectsDefenseContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <KokoroListenButton
+              id={`project:${activeProject.id}`}
+              title={activeProject.title}
+              subtitle={`${activeProject.company} · Defense Q&A`}
+              label="Listen Defense"
+              getText={() =>
+                [
+                  `${activeProject.title}.`,
+                  `Elevator Pitch: ${activeProject.elevatorPitch}`,
+                  ...activeProject.hostileQuestions.map(
+                    (hq, i) =>
+                      `Question ${i + 1}: ${hq.question}. Answer: ${hq.answer}`
+                  ),
+                ].join("\n\n")
+              }
+            />
             <CopyForNotebookButton
               label="Copy Full Project"
               copiedLabel="Project Copied"

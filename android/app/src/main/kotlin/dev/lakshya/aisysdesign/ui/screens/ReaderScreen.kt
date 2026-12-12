@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.lakshya.aisysdesign.data.KokoroVoice
 import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.ParsedArticle
 import dev.lakshya.aisysdesign.data.ReaderFontFamily
@@ -100,6 +101,7 @@ import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
 import dev.lakshya.aisysdesign.data.StudyTabId
 import dev.lakshya.aisysdesign.data.ThemeMode
+import dev.lakshya.aisysdesign.data.TtsEngineStage
 import dev.lakshya.aisysdesign.data.TtsUiState
 import dev.lakshya.aisysdesign.data.UserPrefs
 import dev.lakshya.aisysdesign.data.model.QuizAttempt
@@ -113,6 +115,7 @@ import dev.lakshya.aisysdesign.ui.components.ExplainInLayersCard
 import dev.lakshya.aisysdesign.ui.components.InlineFastTrackQuizCard
 import dev.lakshya.aisysdesign.ui.components.InterviewQAGroupCard
 import dev.lakshya.aisysdesign.ui.components.JargonTableCard
+import dev.lakshya.aisysdesign.ui.components.KokoroTtsBanner
 import dev.lakshya.aisysdesign.data.GlossaryEntry
 import dev.lakshya.aisysdesign.data.GlossaryMatcher
 import dev.lakshya.aisysdesign.ui.components.GlossaryUiState
@@ -190,7 +193,11 @@ fun ReaderScreen(
   onOpenFlashcards: () -> Unit = {},
   onOpenInternalResource: (String) -> Unit,
   onToggleSpeak: (String, String) -> Unit,
+  onPauseOrResumeTts: () -> Unit = {},
+  onSkipTtsChunk: (Int) -> Unit = {},
+  onStopTts: () -> Unit = {},
   onCycleTtsSpeed: () -> Unit,
+  onSelectTtsVoice: (KokoroVoice) -> Unit = {},
   onCopyTopic: () -> Unit,
   onCopyModule: () -> Unit,
 ) {
@@ -376,10 +383,17 @@ fun ReaderScreen(
               badgeDotColor = if (isRefreshingContent) activeTierColors.accent else null,
               onClick = onRefreshArticle,
             )
+            val pillLabel = when {
+              !isSpeakingThis -> null
+              ttsState.stage == TtsEngineStage.DOWNLOADING_MODEL ->
+                ttsState.downloadProgress?.let { "${(it * 100f).toInt()}%" } ?: "DL…"
+              ttsState.stage == TtsEngineStage.EXTRACTING_MODEL -> "Setup…"
+              else -> "${ttsState.speechRate}x"
+            }
             TonalIconPill(
               icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-              label = if (isSpeakingThis) "${ttsState.speechRate}x" else null,
-              contentDescription = "Listen to topic",
+              label = pillLabel,
+              contentDescription = "Listen to topic with Kokoro-82M neural TTS",
               onClick = {
                 val textToRead = buildString {
                   append(title).append(". ")
@@ -463,27 +477,16 @@ fun ReaderScreen(
           }
         }
 
-        if (isSpeakingThis && !isFocusMode) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
-              .padding(horizontal = 16.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Listening to ${selectedTab.shortLabel}...",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            TonalChip(
-              text = "Speed ${ttsState.speechRate}x",
-              modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onCycleTtsSpeed),
-            )
-          }
+        if (isSpeakingThis && (!isFocusMode || ttsState.stage == TtsEngineStage.DOWNLOADING_MODEL || ttsState.stage == TtsEngineStage.EXTRACTING_MODEL)) {
+          KokoroTtsBanner(
+            ttsState = ttsState,
+            sectionLabel = selectedTab.shortLabel,
+            onPauseOrResume = onPauseOrResumeTts,
+            onSkipChunk = onSkipTtsChunk,
+            onCycleSpeed = onCycleTtsSpeed,
+            onSelectVoice = onSelectTtsVoice,
+            onStop = onStopTts,
+          )
         }
       }
     },

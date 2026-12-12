@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,11 +61,15 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import dev.lakshya.aisysdesign.data.KokoroVoice
 import dev.lakshya.aisysdesign.data.PortalCatalog
 import dev.lakshya.aisysdesign.data.SrsEngine
+import dev.lakshya.aisysdesign.data.StudyArticleParser
+import dev.lakshya.aisysdesign.data.TtsUiState
 import dev.lakshya.aisysdesign.data.model.Flashcard
 import dev.lakshya.aisysdesign.data.model.QuizQuestion
 import dev.lakshya.aisysdesign.data.model.SyncedStudyState
+import dev.lakshya.aisysdesign.ui.components.KokoroTtsBanner
 import dev.lakshya.aisysdesign.ui.components.MarkdownBlockView
 import dev.lakshya.aisysdesign.ui.components.TactilePillButton
 import dev.lakshya.aisysdesign.ui.components.TonalChip
@@ -90,11 +96,18 @@ import kotlin.math.roundToInt
 fun RecallScreen(
   catalog: PortalCatalog,
   studyState: SyncedStudyState,
+  ttsState: TtsUiState = TtsUiState(),
   initialMode: Int = 0,
   initialSourceId: String? = null,
   onRateFlashcard: (String, String) -> Unit,
   onRecordQuizAnswer: (String, String, Boolean) -> Unit,
   onResetQuizzes: (List<String>) -> Unit,
+  onToggleSpeak: (String, String) -> Unit = { _, _ -> },
+  onPauseOrResumeTts: () -> Unit = {},
+  onSkipTtsChunk: (Int) -> Unit = {},
+  onStopTts: () -> Unit = {},
+  onCycleTtsSpeed: () -> Unit = {},
+  onSelectTtsVoice: (KokoroVoice) -> Unit = {},
 ) {
   var mode by remember(initialMode) { mutableIntStateOf(initialMode) }
   var selectedModule by remember { mutableStateOf("All") }
@@ -155,15 +168,30 @@ fun RecallScreen(
       }
     }
 
+    if (ttsState.isSpeaking && ttsState.activeId?.startsWith("fc:") == true) {
+      KokoroTtsBanner(
+        ttsState = ttsState,
+        sectionLabel = "Flashcard",
+        onPauseOrResume = onPauseOrResumeTts,
+        onSkipChunk = onSkipTtsChunk,
+        onCycleSpeed = onCycleTtsSpeed,
+        onSelectVoice = onSelectTtsVoice,
+        onStop = onStopTts,
+        modifier = Modifier.clip(RoundedCornerShape(18.dp)),
+      )
+    }
+
     if (mode == 0) {
       FlashcardArena(
         cards = catalog.flashcards,
         studyState = studyState,
+        ttsState = ttsState,
         selectedModule = selectedModule,
         sourceFilter = sourceFilter,
         dueOnly = dueOnly,
         onShowAllCards = { dueOnly = false },
         onRate = onRateFlashcard,
+        onToggleSpeak = onToggleSpeak,
       )
     } else {
       QuizArena(
@@ -274,11 +302,13 @@ fun RecallScreen(
 private fun FlashcardArena(
   cards: List<Flashcard>,
   studyState: SyncedStudyState,
+  ttsState: TtsUiState,
   selectedModule: String,
   sourceFilter: String? = null,
   dueOnly: Boolean,
   onShowAllCards: () -> Unit,
   onRate: (String, String) -> Unit,
+  onToggleSpeak: (String, String) -> Unit,
 ) {
   val now = remember(studyState.flashcardSRS) { System.currentTimeMillis() }
   val filtered = remember(cards, studyState.flashcardSRS, selectedModule, sourceFilter, dueOnly) {
@@ -382,11 +412,30 @@ private fun FlashcardArena(
           contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         )
       }
-      Text(
-        text = "${safeIndex + 1} / ${filtered.size}",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        val fcSpeakId = "fc:${currentCard.id}:${if (isFlipped) "qa" else "q"}"
+        val isSpeakingCard = ttsState.isSpeaking && ttsState.activeId == fcSpeakId
+        TonalIconPill(
+          icon = if (isSpeakingCard) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+          contentDescription = "Listen to flashcard",
+          onClick = {
+            val text = if (isFlipped) {
+              "Question: ${StudyArticleParser.stripMarkdownForSpeech(currentCard.question)}. Answer: ${StudyArticleParser.stripMarkdownForSpeech(currentCard.answer)}"
+            } else {
+              "Question: ${StudyArticleParser.stripMarkdownForSpeech(currentCard.question)}"
+            }
+            onToggleSpeak(fcSpeakId, text)
+          },
+        )
+        Text(
+          text = "${safeIndex + 1} / ${filtered.size}",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
     }
 
     Surface(

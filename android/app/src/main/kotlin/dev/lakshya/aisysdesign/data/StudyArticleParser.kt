@@ -589,17 +589,80 @@ object StudyArticleParser {
     return blocks
   }
 
+  private fun convertTablesToSpeech(md: String): String {
+    val lines = md.lines()
+    val out = mutableListOf<String>()
+    val sepRegex = Regex("^\\|?\\s*:?-{2,}:?(?:\\s*\\|\\s*:?-{2,}:?)+\\s*\\|?$")
+
+    fun parseRow(line: String): List<String> =
+      line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
+
+    var i = 0
+    while (i < lines.size) {
+      val line = lines[i]
+      if (line.trim().startsWith("|") && i + 1 < lines.size && sepRegex.matches(lines[i + 1].trim())) {
+        val headers = parseRow(line)
+        i += 2
+        while (i < lines.size && lines[i].trim().startsWith("|")) {
+          val cells = parseRow(lines[i])
+          val rowSpeech = buildList {
+            cells.forEachIndexed { idx, cell ->
+              if (cell.isNotEmpty()) {
+                val h = headers.getOrNull(idx).orEmpty()
+                if (idx == 0) add("$cell:")
+                else if (h.isNotEmpty()) add("$h is $cell.")
+                else add("$cell.")
+              }
+            }
+          }.joinToString(" ")
+          if (rowSpeech.isNotBlank()) out += rowSpeech
+          i++
+        }
+        continue
+      }
+      out += line
+      i++
+    }
+    return out.joinToString("\n")
+  }
+
   fun stripMarkdownForSpeech(markdown: String): String {
+    if (markdown.isBlank()) return ""
     var text = markdown
-    text = text.replace(Regex("```[\\s\\S]*?```"), " Code example omitted. ")
-    text = text.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
-    text = text.replace(Regex("(?m)^#{1,6}\\s+"), "")
+    // Strip Mermaid diagrams, calculator blocks, quiz-check markers, and code blocks cleanly
+    text = text.replace(Regex("(?i)```(?:mermaid|calculator|quiz-check)\\b[\\s\\S]*?```"), "\n")
+    text = text.replace(Regex("```[\\s\\S]*?```"), "\n")
+    text = text.replace(Regex("~~~[\\s\\S]*?~~~"), "\n")
+    text = convertTablesToSpeech(text)
+
+    text = text.replace(Regex("(?m)^#{1,6}\\s+(.+?)\\s*$")) { m ->
+      val cleanHeading = m.groupValues[1].trimEnd('.', '?', '!', ':', ';').trim()
+      "\n$cleanHeading.\n"
+    }
+    text = text.replace(Regex("(?m)^\\s*---+\\s*$"), "\n")
+    text = text.replace(Regex("(?m)^\\s*[-*+]\\s+\\[[ xX]]\\s+"), "")
     text = text.replace(Regex("(?m)^>\\s*"), "")
-    text = text.replace(Regex("(?m)^[-*+]\\s+"), "")
-    text = text.replace(Regex("\\*\\*|__|`|\\*"), "")
-    text = text.replace(Regex("\\|"), ", ")
-    text = text.replace(Regex("(?m)^[-:]+$"), "")
-    text = text.replace(Regex("\\s{2,}"), " ")
+    text = text.replace(Regex("(?m)^\\s*(?:[-*+]|\\d+\\.)\\s+"), "")
+    text = text.replace(Regex("!\\[([^\\]]*)]\\([^)]+\\)"), "$1")
+    text = text.replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
+
+    // Pronounce common system-design symbols naturally
+    text = text.replace(Regex("\\s*(?:-->|->|=>|→)\\s*"), " to ")
+    text = text.replace(Regex("\\s*↔\\s*"), " and ")
+    text = text.replace(Regex("~(?=\\d)"), "about ")
+    text = text.replace(Regex("(^|\\s)<(?=\\s*\\d)"), "$1under ")
+    text = text.replace(Regex("(^|\\s)>(?=\\s*\\d)"), "$1over ")
+    text = text.replace(Regex("\\b(\\d+)\\s*ms\\b"), "$1 milliseconds")
+
+    text = text.replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
+    text = text.replace(Regex("__([^_]+)__"), "$1")
+    text = text.replace(Regex("`([^`]+)`"), "$1")
+    text = text.replace(Regex("\\*([^*]+)\\*"), "$1")
+    text = text.replace(Regex("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]"), " ")
+    text = text.lines()
+      .map { it.replace(Regex("\\s+"), " ").trim() }
+      .filter { it.isNotEmpty() }
+      .joinToString("\n")
     return text.trim()
   }
 }

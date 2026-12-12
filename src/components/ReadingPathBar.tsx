@@ -10,6 +10,14 @@ import {
 import { TIER_THEME } from "@/lib/tierTheme";
 import { ActiveRecallToolbar } from "./ActiveRecallContext";
 import { useFocusMode } from "./FocusModeContext";
+import { KokoroListenButton } from "./KokoroTtsContext";
+
+export interface ReadingPathListenConfig {
+  id: string;
+  title: string;
+  subtitle?: string;
+  getText: () => string;
+}
 
 interface ReadingPathBarProps {
   availableTabs: CoreStudyTabId[];
@@ -18,6 +26,7 @@ interface ReadingPathBarProps {
   activeTab: StudyTabId;
   onSelectTab: (tab: StudyTabId) => void;
   showFocusToggle?: boolean;
+  listenConfig?: ReadingPathListenConfig;
 }
 
 export default function ReadingPathBar({
@@ -27,6 +36,7 @@ export default function ReadingPathBar({
   activeTab,
   onSelectTab,
   showFocusToggle = true,
+  listenConfig,
 }: ReadingPathBarProps) {
   const { isFocusMode, toggleFocusMode } = useFocusMode();
 
@@ -54,6 +64,17 @@ export default function ReadingPathBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {listenConfig && (
+            <KokoroListenButton
+              compact
+              id={listenConfig.id}
+              title={listenConfig.title}
+              subtitle={listenConfig.subtitle}
+              getText={listenConfig.getText}
+              label="Listen"
+            />
+          )}
+
           {visibleTiers.length > 1 && (
             <button
               type="button"

@@ -35,10 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.lakshya.aisysdesign.data.KokoroVoice
 import dev.lakshya.aisysdesign.data.NotebookLmExporter
 import dev.lakshya.aisysdesign.data.StudyArticleParser
+import dev.lakshya.aisysdesign.data.TtsEngineStage
 import dev.lakshya.aisysdesign.data.TtsUiState
 import dev.lakshya.aisysdesign.data.model.ResumeProject
+import dev.lakshya.aisysdesign.ui.components.KokoroTtsBanner
 import dev.lakshya.aisysdesign.ui.components.MermaidDiagramCard
 import dev.lakshya.aisysdesign.ui.components.TonalChip
 import dev.lakshya.aisysdesign.ui.components.TonalIconPill
@@ -50,6 +53,11 @@ fun ProjectDetailScreen(
   project: ResumeProject,
   ttsState: TtsUiState,
   onToggleSpeak: (String, String) -> Unit,
+  onPauseOrResumeTts: () -> Unit = {},
+  onSkipTtsChunk: (Int) -> Unit = {},
+  onStopTts: () -> Unit = {},
+  onCycleTtsSpeed: () -> Unit = {},
+  onSelectTtsVoice: (KokoroVoice) -> Unit = {},
   onBack: () -> Unit,
 ) {
   var archTab by remember { mutableIntStateOf(1) }
@@ -59,52 +67,72 @@ fun ProjectDetailScreen(
   Scaffold(
     containerColor = MaterialTheme.colorScheme.background,
     topBar = {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .statusBarsPadding()
-          .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        IconButton(onClick = onBack) {
-          Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-        }
-        Text(
-          text = "${project.company} · 100x Defense",
-          style = MaterialTheme.typography.titleLarge,
-          modifier = Modifier.weight(1f),
-        )
-        TonalIconPill(
-          icon = Icons.Rounded.ContentCopy,
-          contentDescription = "Copy full project for NotebookLM",
-          onClick = {
-            val exportText = NotebookLmExporter.formatProjectForNotebookLm(project)
-            val words = NotebookLmExporter.countWords(exportText)
-            copyTextForNotebookLm(
-              context = context,
-              label = project.title,
-              text = exportText,
-              successToast = "Full project copied for NotebookLM (~$words words)",
-            )
-          },
-        )
-        TonalIconPill(
-          icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-          label = if (isSpeakingThis) "Stop" else "Listen",
-          contentDescription = "Listen to project defense",
-          onClick = {
-            val speech = buildString {
-              append("${project.company}: ${project.title}. ")
-              append(project.elevatorPitch).append(" ")
-              project.hostileQuestions.forEachIndexed { idx, hq ->
-                append("Question ${idx + 1}: ${hq.question} ")
-                append("Answer: ${StudyArticleParser.stripMarkdownForSpeech(hq.answer)} ")
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+          }
+          Text(
+            text = "${project.company} · 100x Defense",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+          )
+          TonalIconPill(
+            icon = Icons.Rounded.ContentCopy,
+            contentDescription = "Copy full project for NotebookLM",
+            onClick = {
+              val exportText = NotebookLmExporter.formatProjectForNotebookLm(project)
+              val words = NotebookLmExporter.countWords(exportText)
+              copyTextForNotebookLm(
+                context = context,
+                label = project.title,
+                text = exportText,
+                successToast = "Full project copied for NotebookLM (~$words words)",
+              )
+            },
+          )
+          val listenLabel = when {
+            !isSpeakingThis -> "Listen"
+            ttsState.stage == TtsEngineStage.DOWNLOADING_MODEL ->
+              ttsState.downloadProgress?.let { "${(it * 100f).toInt()}%" } ?: "DL…"
+            else -> "Stop"
+          }
+          TonalIconPill(
+            icon = if (isSpeakingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+            label = listenLabel,
+            contentDescription = "Listen to project defense",
+            onClick = {
+              val speech = buildString {
+                append("${project.company}: ${project.title}. ")
+                append(project.elevatorPitch).append(" ")
+                project.hostileQuestions.forEachIndexed { idx, hq ->
+                  append("Question ${idx + 1}: ${hq.question} ")
+                  append("Answer: ${StudyArticleParser.stripMarkdownForSpeech(hq.answer)} ")
+                }
               }
-            }
-            onToggleSpeak(project.id, speech)
-          },
-        )
+              onToggleSpeak(project.id, speech)
+            },
+          )
+        }
+
+        if (isSpeakingThis) {
+          KokoroTtsBanner(
+            ttsState = ttsState,
+            sectionLabel = "100x Defense",
+            onPauseOrResume = onPauseOrResumeTts,
+            onSkipChunk = onSkipTtsChunk,
+            onCycleSpeed = onCycleTtsSpeed,
+            onSelectVoice = onSelectTtsVoice,
+            onStop = onStopTts,
+          )
+        }
       }
     },
   ) { innerPadding ->

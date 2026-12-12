@@ -16,6 +16,7 @@ import dev.lakshya.aisysdesign.data.ReaderFontWeight
 import dev.lakshya.aisysdesign.data.ReaderLineSpacing
 import dev.lakshya.aisysdesign.data.ReaderTextAlign
 import dev.lakshya.aisysdesign.data.SrsEngine
+import dev.lakshya.aisysdesign.data.KokoroVoice
 import dev.lakshya.aisysdesign.data.StudyTtsController
 import dev.lakshya.aisysdesign.data.ThemeMode
 import dev.lakshya.aisysdesign.data.TtsUiState
@@ -406,12 +407,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
   fun getArticleScroll(articleId: String): Int = prefsRepo.getScrollPosition(articleId)
 
-  // TTS Listen Mode
+  // TTS Listen Mode (Kokoro-82M On-Device Neural TTS)
   fun toggleSpeak(id: String, plainText: String) = ttsController.toggleSpeak(id, plainText)
+
+  fun pauseOrResumeTts() = ttsController.pauseOrResume()
+
+  fun skipTtsChunk(delta: Int) = ttsController.skipChunk(delta)
 
   fun stopSpeaking() = ttsController.stop()
 
   fun cycleTtsSpeed() = ttsController.cycleSpeed()
+
+  fun cycleTtsVoice() = ttsController.cycleVoice()
+
+  fun selectTtsVoice(voice: KokoroVoice) = ttsController.selectVoice(voice)
 
   // Persistent 45-min Mock Timer
   fun toggleMockTimer() {

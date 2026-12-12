@@ -3,6 +3,7 @@ package dev.lakshya.aisysdesign
 import dev.lakshya.aisysdesign.data.SectionBlock
 import dev.lakshya.aisysdesign.data.StudyArticleParser
 import dev.lakshya.aisysdesign.data.StudyTabId
+import dev.lakshya.aisysdesign.data.StudyTtsController
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,5 +101,22 @@ class StudyArticleParserTest {
     assertFalse(spoken.contains("https://"))
     assertTrue(spoken.contains("Pattern 1: Single-Leader"))
     assertTrue(spoken.contains("Read more"))
+
+    val tableMd = """
+      | System | Latency |
+      | --- | --- |
+      | Redis | ~2ms |
+    """.trimIndent()
+    val tableSpeech = StudyArticleParser.stripMarkdownForSpeech(tableMd)
+    assertTrue(tableSpeech.contains("Redis:"))
+    assertTrue(tableSpeech.contains("Latency is about 2 milliseconds"))
+
+    val chunks = StudyTtsController.splitIntoSentenceChunks(
+      "First short sentence for rapid startup. " +
+        "Second sentence explains how Kokoro-82M synthesizes speech locally on-device without cloud APIs. " +
+        "Third sentence confirms lookahead buffering keeps playback gapless across long paragraphs."
+    )
+    assertTrue("Expected multiple sentence chunks", chunks.size >= 2)
+    assertTrue("Expected compact first chunk for fast TTFA", chunks.first().length <= 150)
   }
 }

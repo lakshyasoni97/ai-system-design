@@ -137,11 +137,18 @@ fun MainNavigation(vm: AppViewModel) {
             RecallScreen(
               catalog = catalog,
               studyState = studyState,
+              ttsState = ttsState,
               initialMode = key.initialMode,
               initialSourceId = key.sourceId,
               onRateFlashcard = vm::rateFlashcard,
               onRecordQuizAnswer = vm::recordQuizAnswer,
               onResetQuizzes = vm::resetQuizQuestions,
+              onToggleSpeak = vm::toggleSpeak,
+              onPauseOrResumeTts = vm::pauseOrResumeTts,
+              onSkipTtsChunk = vm::skipTtsChunk,
+              onStopTts = vm::stopSpeaking,
+              onCycleTtsSpeed = vm::cycleTtsSpeed,
+              onSelectTtsVoice = vm::selectTtsVoice,
             )
           }
 
@@ -295,7 +302,11 @@ fun MainNavigation(vm: AppViewModel) {
                 }
               },
               onToggleSpeak = vm::toggleSpeak,
+              onPauseOrResumeTts = vm::pauseOrResumeTts,
+              onSkipTtsChunk = vm::skipTtsChunk,
+              onStopTts = vm::stopSpeaking,
               onCycleTtsSpeed = vm::cycleTtsSpeed,
+              onSelectTtsVoice = vm::selectTtsVoice,
               onCopyTopic = {
                 val (topicTitle, exportText) = vm.buildTopicExportText(key.itemType, key.itemId)
                 val words = NotebookLmExporter.countWords(exportText)
@@ -343,6 +354,11 @@ fun MainNavigation(vm: AppViewModel) {
                 project = project,
                 ttsState = ttsState,
                 onToggleSpeak = vm::toggleSpeak,
+                onPauseOrResumeTts = vm::pauseOrResumeTts,
+                onSkipTtsChunk = vm::skipTtsChunk,
+                onStopTts = vm::stopSpeaking,
+                onCycleTtsSpeed = vm::cycleTtsSpeed,
+                onSelectTtsVoice = vm::selectTtsVoice,
                 onBack = {
                   vm.stopSpeaking()
                   backStack.removeLastOrNull()
