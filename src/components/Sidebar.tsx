@@ -19,6 +19,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  ChevronDown,
   ChevronRight as BreadcrumbSeparator,
   Command,
   Settings,
@@ -36,6 +37,7 @@ import {
   Minimize2,
 } from "lucide-react";
 import curriculumData from "@/data/curriculum.json";
+import fundamentalsData from "@/data/fundamentals.json";
 import projectsData from "@/data/projects.json";
 import flashcardsData from "@/data/flashcards.json";
 import problemsData from "@/data/problems.json";
@@ -150,11 +152,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   }, [pathname, isArticlePage, focusActive, activeTier]);
 
   const [showSyncModal, setShowSyncModal] = useState<boolean>(false);
-
-  // Active session context
-  const activeSessionId = pathname.startsWith("/roadmap/")
-    ? pathname.replace("/roadmap/", "")
-    : null;
+  const [showCompletedInWeek, setShowCompletedInWeek] = useState<boolean>(false);
 
   const allSessions = useMemo(() => {
     return curriculumData.modules.flatMap((m) =>
@@ -162,15 +160,93 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
-  const activeSession = useMemo(() => {
-    if (!activeSessionId) return null;
-    return allSessions.find((s) => s.id === activeSessionId) || null;
-  }, [activeSessionId, allSessions]);
+  // Resolve full 10-week study sequence (Fundamentals + Sessions + Case Studies)
+  const weeklyPlan = useMemo(() => {
+    const sessionMap = new Map(allSessions.map((s) => [s.id, s]));
+    const fundMap = new Map(fundamentalsData.topics.map((t) => [t.id, t]));
+    const problemMap = new Map(problemsData.map((p) => [p.id, p]));
 
-  const activeModule = useMemo(() => {
-    if (!activeSession) return null;
-    return curriculumData.modules.find((m) => m.id === activeSession.moduleId) || null;
-  }, [activeSession]);
+    return curriculumData.weeks.map((w) => {
+      const resolvedItems = w.items
+        .map((itemId) => {
+          if (itemId.startsWith("fund-")) {
+            const t = fundMap.get(itemId);
+            if (!t) return null;
+            return {
+              id: itemId,
+              week: w.week,
+              code: `T${t.number}`,
+              title: t.title,
+              href: `/fundamentals/${t.id}`,
+              readTime: t.readTime,
+              completed: isItemCompleted(itemId),
+            };
+          }
+          if (itemId.startsWith("session-")) {
+            const s = sessionMap.get(itemId);
+            if (!s) return null;
+            return {
+              id: itemId,
+              week: w.week,
+              code: `S${s.number}`,
+              title: s.title,
+              href: `/roadmap/${s.id}`,
+              readTime: s.estimatedReadTime || "15 min",
+              completed: isItemCompleted(itemId) || isSessionCompleted(s.id),
+            };
+          }
+          if (itemId.startsWith("problem:")) {
+            const pId = itemId.replace("problem:", "");
+            const p = problemMap.get(pId);
+            if (!p) return null;
+            return {
+              id: itemId,
+              week: w.week,
+              code: "Case",
+              title: p.title,
+              href: `/problems?id=${p.id}`,
+              readTime: "45m mock",
+              completed: isItemCompleted(itemId) || isItemCompleted(pId),
+            };
+          }
+          return null;
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      const doneCount = resolvedItems.filter((i) => i.completed).length;
+      return {
+        week: w.week,
+        focus: w.focus,
+        items: resolvedItems,
+        doneCount,
+        totalCount: resolvedItems.length,
+        upcoming: resolvedItems.filter((i) => !i.completed),
+        completed: resolvedItems.filter((i) => i.completed),
+      };
+    });
+  }, [allSessions, isItemCompleted, isSessionCompleted]);
+
+  // Current week = first week that still has uncompleted topics (or final week if all done)
+  const currentWeekInfo = useMemo(() => {
+    const activeWeek =
+      weeklyPlan.find((w) => w.upcoming.length > 0) ||
+      weeklyPlan[weeklyPlan.length - 1];
+    const nextWeek =
+      activeWeek && activeWeek.week < weeklyPlan.length
+        ? weeklyPlan[activeWeek.week]
+        : null;
+    const nextWeekPreview =
+      activeWeek && nextWeek && activeWeek.upcoming.length < 3
+        ? nextWeek.upcoming.slice(0, Math.max(2, 4 - activeWeek.upcoming.length))
+        : [];
+
+    return {
+      week: activeWeek,
+      totalWeeks: weeklyPlan.length,
+      nextWeekNumber: nextWeek?.week ?? null,
+      nextWeekPreview,
+    };
+  }, [weeklyPlan]);
 
   const totalRoadmapItemsCount = useMemo(() => {
     return curriculumData.weeks.reduce((acc, w) => acc + w.items.length, 0);
@@ -651,68 +727,210 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Contextual Content: Active Module Sessions (if studying) */}
+      {/* Contextual Content: Current Week & Upcoming Topics */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
-        {activeModule ? (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                Current Module
-              </span>
-              <span className="font-mono text-[11px] font-semibold text-primary">
-                {activeModule.sessions.filter((s) => isSessionCompleted(s.id)).length}/
-                {activeModule.sessions.length}
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-border bg-card/60 p-2 space-y-1">
-              <div className="px-2 py-1 text-xs font-semibold text-foreground truncate">
-                {activeModule.title}
+        {currentWeekInfo.week && (
+          <div className="space-y-2.5">
+            {/* Current Week Summary Card */}
+            <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Current Week
+                </span>
+                <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                  Week {currentWeekInfo.week.week} / {currentWeekInfo.totalWeeks}
+                </span>
               </div>
 
-              <div className="space-y-0.5 pt-1">
-                {activeModule.sessions.map((s) => {
-                  const sessionHref = `/roadmap/${s.id}`;
-                  const active = pathname === sessionHref;
-                  const done = isSessionCompleted(s.id);
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-foreground">
+                    Week {currentWeekInfo.week.week} Progress
+                  </span>
+                  <span className="font-mono font-semibold text-primary">
+                    {currentWeekInfo.week.doneCount}/{currentWeekInfo.week.totalCount}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (currentWeekInfo.week.doneCount /
+                          (currentWeekInfo.week.totalCount || 1)) *
+                          100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
 
-                  return (
-                    <Link
-                      key={s.id}
-                      href={sessionHref}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex items-start gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors ${
-                        active
-                          ? "bg-primary/15 text-primary font-semibold border border-primary/30"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground border border-transparent"
+              <p className="text-[11px] leading-relaxed text-muted-foreground break-words">
+                {currentWeekInfo.week.focus}
+              </p>
+            </div>
+
+            {/* Upcoming Topics List */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Upcoming Topics
+                </span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {currentWeekInfo.week.upcoming.length} left
+                </span>
+              </div>
+
+              {currentWeekInfo.week.upcoming.length > 0 ? (
+                <div className="space-y-1">
+                  {currentWeekInfo.week.upcoming.map((item, idx) => {
+                    const isCurrentPage =
+                      pathname === item.href ||
+                      (item.href.startsWith("/problems?") &&
+                        pathname === "/problems");
+                    const isUpNext = idx === 0;
+
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={`group flex items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors ${
+                          isCurrentPage
+                            ? "bg-primary/15 text-primary border-primary/35 shadow-sm"
+                            : isUpNext
+                            ? "bg-card text-foreground border-primary/25 hover:border-primary/45 hover:bg-primary/5"
+                            : "bg-card/50 text-foreground/90 border-transparent hover:border-border hover:bg-muted/60"
+                        }`}
+                      >
+                        <Circle
+                          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                            isCurrentPage || isUpNext
+                              ? "text-primary"
+                              : "text-muted-foreground/50 group-hover:text-foreground/70"
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`font-mono text-[10px] font-semibold ${
+                                isCurrentPage || isUpNext
+                                  ? "text-primary"
+                                  : "text-muted-foreground"
+                              }`}
+                            >
+                              {item.code}
+                            </span>
+                            {isCurrentPage ? (
+                              <span className="rounded bg-primary/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-primary">
+                                Reading
+                              </span>
+                            ) : isUpNext ? (
+                              <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wide text-primary">
+                                Next
+                              </span>
+                            ) : null}
+                          </div>
+                          <div
+                            className={`text-xs leading-snug break-words text-pretty ${
+                              isCurrentPage || isUpNext
+                                ? "font-semibold"
+                                : "font-medium"
+                            }`}
+                          >
+                            {item.title}
+                          </div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-primary/25 bg-primary/10 px-3 py-2.5 text-xs font-medium text-primary">
+                  All 10 weeks completed!
+                </div>
+              )}
+
+              {/* Seamless preview of next week when current week is almost done */}
+              {currentWeekInfo.nextWeekPreview.length > 0 &&
+                currentWeekInfo.nextWeekNumber && (
+                  <div className="pt-2 space-y-1">
+                    <div className="px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Next Up · Week {currentWeekInfo.nextWeekNumber}
+                    </div>
+                    {currentWeekInfo.nextWeekPreview.map((item) => (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className="group flex items-start gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground transition-colors"
+                      >
+                        <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <span className="font-mono text-[10px] font-semibold text-muted-foreground">
+                            {item.code}
+                          </span>
+                          <div className="text-xs font-medium leading-snug break-words text-pretty">
+                            {item.title}
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+
+              {/* Optional collapsible completed topics in current week */}
+              {currentWeekInfo.week.completed.length > 0 && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowCompletedInWeek((v) => !v)}
+                    className="flex w-full items-center justify-between rounded-lg px-1.5 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    <span>
+                      Completed in Week {currentWeekInfo.week.week} (
+                      {currentWeekInfo.week.completed.length})
+                    </span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${
+                        showCompletedInWeek ? "rotate-180" : ""
                       }`}
-                    >
-                      {done ? (
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                      ) : (
-                        <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <span className="font-mono text-[10px] text-muted-foreground mr-1">
-                          S{s.number}
-                        </span>
-                        <span className="truncate">{s.title}</span>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
+                    />
+                  </button>
+                  {showCompletedInWeek && (
+                    <div className="mt-1 space-y-1">
+                      {currentWeekInfo.week.completed.map((item) => {
+                        const isCurrentPage = pathname === item.href;
+                        return (
+                          <Link
+                            key={item.id}
+                            href={item.href}
+                            onClick={() => setMobileOpen(false)}
+                            className={`flex items-start gap-2.5 rounded-xl border px-2.5 py-2 transition-colors ${
+                              isCurrentPage
+                                ? "bg-primary/15 text-primary border-primary/35 font-semibold"
+                                : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                            }`}
+                          >
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <span className="font-mono text-[10px] text-muted-foreground">
+                                {item.code}
+                              </span>
+                              <div className="text-xs leading-snug break-words text-pretty">
+                                {item.title}
+                              </div>
+                            </div>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-
-            <Link
-              href="/"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center justify-between rounded-lg px-2 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <span>Back to 10-Week Plan</span>
-            </Link>
           </div>
-        ) : null}
+        )}
       </div>
 
       {/* Footer: Cloud Sync & Settings */}
@@ -757,7 +975,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       {!focusActive && (
         <aside
           className={`hidden lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col transition-all duration-200 ${
-            collapsed ? "lg:w-0 -translate-x-full overflow-hidden" : "lg:w-64 translate-x-0"
+            collapsed ? "lg:w-0 -translate-x-full overflow-hidden" : "lg:w-72 translate-x-0"
           }`}
         >
           {sidebarContent}
@@ -771,7 +989,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             className="fixed inset-0 bg-background/80 backdrop-blur-sm"
             onClick={() => setMobileOpen(false)}
           />
-          <div className="relative z-10 flex w-64 flex-col border-r border-border bg-card shadow-2xl">
+          <div className="relative z-10 flex w-72 flex-col border-r border-border bg-card shadow-2xl">
             {sidebarContent}
           </div>
         </div>
@@ -780,7 +998,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       {/* Main Content Area + Top Command Bar */}
       <div
         className={`flex flex-1 flex-col transition-all duration-200 ${
-          focusActive || collapsed ? "lg:pl-0" : "lg:pl-64"
+          focusActive || collapsed ? "lg:pl-0" : "lg:pl-72"
         }`}
       >
         {focusActive ? (
