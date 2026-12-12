@@ -189,7 +189,7 @@ export default function SessionStudyClient({
         <div className="mx-auto max-w-6xl lg:flex lg:items-start lg:gap-10">
           <div className="hidden lg:block w-60 shrink-0" />
           <div className="min-w-0 flex-1">
-            <div className="reader-measure mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="reader-focus-column mx-auto w-full pt-1 pb-2 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="font-mono text-xs text-muted-foreground">
                   Session {String(session.number).padStart(2, "0")} · {session.moduleTitle}

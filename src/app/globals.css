@@ -321,7 +321,11 @@ html[data-reader-para="relaxed"] {
 }
 
 .reader-measure {
-  max-width: var(--reader-measure);
+  max-width: min(100%, var(--reader-measure));
+}
+
+.reader-focus-column {
+  max-width: min(100%, calc(var(--reader-measure) + 12rem));
 }
 
 .reader-p,
@@ -332,8 +336,9 @@ html[data-reader-para="relaxed"] {
   line-height: var(--reader-line-height);
   margin-top: var(--reader-para-gap);
   margin-bottom: var(--reader-para-gap);
-  max-width: var(--reader-measure);
+  max-width: min(100%, var(--reader-measure));
   text-align: var(--reader-text-align);
+  overflow-wrap: break-word;
 }
 
 .bionic-stem {
@@ -378,7 +383,8 @@ html[data-reader-align="justify"] .reader-list li {
   font-size: var(--reader-font-size);
   font-weight: var(--reader-font-weight);
   line-height: var(--reader-line-height);
-  max-width: var(--reader-measure);
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .reader-article pre,

@@ -794,7 +794,7 @@ export default function MarkdownArticle({
   const mainColumn = (
     <div
       className={`space-y-5 min-w-0 ${
-        isFocusMode ? "reader-measure mx-auto w-full" : ""
+        isFocusMode ? "reader-focus-column mx-auto w-full" : ""
       }`}
     >
       <ActiveRecallProvider>
@@ -838,7 +838,7 @@ export default function MarkdownArticle({
                 <section
                   className={
                     isFocusMode
-                      ? "py-2 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+                      ? "rounded-2xl border border-border/75 bg-card px-5 py-6 sm:px-9 sm:py-8 shadow-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
                       : "rounded-2xl border border-border bg-card p-5 sm:p-6 md:p-7 shadow-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
                   }
                 >
@@ -858,7 +858,7 @@ export default function MarkdownArticle({
                       key={section.id}
                       className={
                         isFocusMode
-                          ? "py-2"
+                          ? `rounded-2xl border border-border/75 bg-card px-5 py-6 sm:px-9 sm:py-8 shadow-sm ${tierStyle.cardAccentBorder}`
                           : `rounded-2xl border border-border bg-card p-5 sm:p-7 md:p-8 shadow-sm ${tierStyle.cardAccentBorder}`
                       }
                     >
@@ -1002,7 +1002,7 @@ export default function MarkdownArticle({
                   <section
                     className={
                       isFocusMode
-                        ? "py-2"
+                        ? "rounded-2xl border border-border/75 bg-card px-5 py-6 sm:px-9 sm:py-8 shadow-sm"
                         : "rounded-2xl border border-border bg-card p-6 sm:p-8 shadow-sm"
                     }
                   >
