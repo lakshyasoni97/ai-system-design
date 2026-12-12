@@ -29,9 +29,12 @@ const antiFlashScript = `
     var resolved = stored && valid[stored]
       ? stored
       : (osDark ? 'dark' : 'light');
-    root.classList.remove('light', 'sepia', 'sage', 'dark', 'amoled');
+    root.classList.remove('light', 'sepia', 'theme-sepia', 'sage', 'dark', 'amoled');
+    root.setAttribute('data-theme', resolved);
     if (resolved === 'amoled') {
       root.classList.add('dark', 'amoled');
+    } else if (resolved === 'sepia') {
+      root.classList.add('theme-sepia');
     } else {
       root.classList.add(resolved);
     }

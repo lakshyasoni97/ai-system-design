@@ -15,7 +15,7 @@ interface ThemeContextType {
 
 const THEME_STORAGE_KEY = "antigravity_theme_v1";
 const VALID_THEMES: Theme[] = ["light", "sepia", "sage", "dark", "amoled", "system"];
-const ROOT_THEME_CLASSES = ["light", "sepia", "sage", "dark", "amoled"] as const;
+const ROOT_THEME_CLASSES = ["light", "sepia", "theme-sepia", "sage", "dark", "amoled"] as const;
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
@@ -71,9 +71,13 @@ export function ThemeProvider({
       setResolvedTheme(resolved);
 
       root.classList.remove(...ROOT_THEME_CLASSES);
+      root.setAttribute("data-theme", resolved);
       if (resolved === "amoled") {
         // Keep .dark active so all Tailwind dark: utilities match on OLED True Black
         root.classList.add("dark", "amoled");
+      } else if (resolved === "sepia") {
+        // Use .theme-sepia instead of .sepia to avoid colliding with Tailwind's `sepia` filter utility
+        root.classList.add("theme-sepia");
       } else {
         root.classList.add(resolved);
       }
