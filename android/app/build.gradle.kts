@@ -11,8 +11,12 @@ android {
     applicationId = "dev.lakshya.aisysdesign"
     minSdk = 26
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.6"
+    versionCode = 6
+    versionName = "1.7"
+    ndk {
+      // Modern phones & tablets (Pixel 9a, Galaxy Tab S8) use arm64-v8a; trims APK from ~143 MB to ~40 MB
+      abiFilters += listOf("arm64-v8a")
+    }
   }
 
   buildTypes {

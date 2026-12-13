@@ -49,6 +49,7 @@ export interface DownloadProgressInfo {
   percent?: number;
   loadedBytes: number;
   totalBytes: number;
+  backend?: "webgpu" | "wasm";
 }
 
 interface KokoroTtsContextValue {
@@ -74,7 +75,7 @@ interface KokoroTtsContextValue {
 const SPEED_OPTIONS = [1, 1.25, 1.5, 1.75] as const;
 const VOICE_STORAGE_KEY = "ai-sysdesign-kokoro-voice";
 const SPEED_STORAGE_KEY = "ai-sysdesign-kokoro-speed";
-const LOOKAHEAD_CHUNKS = 2;
+const LOOKAHEAD_CHUNKS = 5;
 
 const KokoroTtsContext = createContext<KokoroTtsContextValue | null>(null);
 
@@ -339,6 +340,9 @@ export function KokoroTtsProvider({ children }: { children: React.ReactNode }) {
       if (!data) return;
 
       if (data.type === "status") {
+        if (data.backend === "webgpu" || data.backend === "wasm") {
+          setDownloadProgress((prev) => ({ ...prev, backend: data.backend }));
+        }
         if (data.state === "downloading") {
           updateModelState("downloading");
         } else if (data.state === "ready") {
@@ -356,6 +360,7 @@ export function KokoroTtsProvider({ children }: { children: React.ReactNode }) {
           percent: data.percent,
           loadedBytes: data.loadedBytes || 0,
           totalBytes: data.totalBytes || 0,
+          backend: data.backend,
         });
         return;
       }
@@ -770,7 +775,9 @@ function KokoroFloatingDock() {
               <Sparkles className="h-2.5 w-2.5" />
               {modelState === "fallback"
                 ? "Browser TTS Fallback"
-                : "Kokoro-82M · On-Device HD"}
+                : downloadProgress.backend === "webgpu"
+                  ? "Kokoro-82M · WebGPU Fast"
+                  : "Kokoro-82M · On-Device"}
             </span>
             {activeItem.subtitle && (
               <span className="truncate font-mono text-[10px] text-muted-foreground">

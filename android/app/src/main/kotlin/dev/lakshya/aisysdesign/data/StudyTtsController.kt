@@ -8,7 +8,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKittenModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,14 +34,14 @@ enum class KokoroVoice(
   val shortLabel: String,
   val sid: Int,
 ) {
-  HEART("Heart (US · Warm)", "Heart", 0),
-  BELLA("Bella (US · Expressive)", "Bella", 1),
-  NICOLE("Nicole (US · Calm)", "Nicole", 2),
-  SARAH("Sarah (US · Clear)", "Sarah", 3),
-  ADAM("Adam (US · Deep)", "Adam", 5),
-  MICHAEL("Michael (US · Studio)", "Michael", 6),
-  EMMA("Emma (UK · Clear)", "Emma", 7),
-  GEORGE("George (UK · Warm)", "George", 9),
+  HEART("Bella (Warm Female)", "Bella", 1),
+  BELLA("Clara (Expressive Female)", "Clara", 3),
+  NICOLE("Sarah (Clear Female)", "Sarah", 5),
+  SARAH("Emma (Bright Female)", "Emma", 7),
+  ADAM("Adam (Deep Male)", "Adam", 0),
+  MICHAEL("Michael (Studio Male)", "Michael", 2),
+  EMMA("George (Calm Male)", "George", 4),
+  GEORGE("Lewis (Crisp Male)", "Lewis", 6),
 }
 
 enum class TtsEngineStage {
@@ -66,7 +66,7 @@ data class TtsUiState(
   val selectedVoice: KokoroVoice = KokoroVoice.HEART,
   val downloadProgress: Float? = null,
   val downloadedMb: Float = 0f,
-  val totalMb: Float = 98.5f,
+  val totalMb: Float = 25.4f,
   val currentChunkIndex: Int = 0,
   val totalChunks: Int = 0,
   val currentChunkPreview: String = "",
@@ -288,13 +288,14 @@ class StudyTtsController(context: Context) {
         activeAudioTrack = track
         track.play()
 
-        val voiceSid = _uiState.value.selectedVoice.sid
+        val maxSid = (engine.numSpeakers() - 1).coerceAtLeast(0)
+        val voiceSid = _uiState.value.selectedVoice.sid.coerceIn(0, maxSid)
         val rate = _uiState.value.speechRate
 
         data class SynthesizedChunk(val index: Int, val samples: FloatArray)
 
-        // Lookahead channel synthesizes 2 sentences ahead while current sentence plays
-        val audioChannel = Channel<SynthesizedChunk>(capacity = 2)
+        // Deep 6-sentence lookahead keeps playback completely gapless
+        val audioChannel = Channel<SynthesizedChunk>(capacity = 6)
 
         val producer = launch {
           try {
@@ -386,12 +387,11 @@ class StudyTtsController(context: Context) {
       val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
       val config = OfflineTtsConfig(
         model = OfflineTtsModelConfig(
-          kokoro = OfflineTtsKokoroModelConfig(
+          kitten = OfflineTtsKittenModelConfig(
             model = paths.modelFile.absolutePath,
             voices = paths.voicesFile.absolutePath,
             tokens = paths.tokensFile.absolutePath,
             dataDir = paths.espeakDataDir.absolutePath,
-            lang = "en-us",
           ),
           numThreads = cpuThreads,
           debug = false,

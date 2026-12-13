@@ -80,9 +80,9 @@ fun KokoroTtsBanner(
         ) {
           Column(modifier = Modifier.weight(1f)) {
             val titleText = when (ttsState.stage) {
-              TtsEngineStage.DOWNLOADING_MODEL -> "Downloading Kokoro-82M HD Offline Voice…"
-              TtsEngineStage.EXTRACTING_MODEL -> "Extracting Kokoro-82M neural weights…"
-              else -> "Initializing on-device neural TTS…"
+              TtsEngineStage.DOWNLOADING_MODEL -> "Downloading KittenTTS Nano HD Voice…"
+              TtsEngineStage.EXTRACTING_MODEL -> "Extracting offline neural weights…"
+              else -> "Initializing fast on-device TTS…"
             }
             Text(
               text = titleText,
@@ -147,7 +147,7 @@ fun KokoroTtsBanner(
         ) {
           val engineTag =
             if (ttsState.stage == TtsEngineStage.FALLBACK_SYSTEM) "System TTS"
-            else "Kokoro-82M HD"
+            else "KittenTTS · Fast HD"
           val counter =
             if (ttsState.totalChunks > 0 && ttsState.stage != TtsEngineStage.FALLBACK_SYSTEM) {
               " · ${ttsState.currentChunkIndex + 1}/${ttsState.totalChunks}"
@@ -270,7 +270,7 @@ fun KokoroTtsBanner(
     AlertDialog(
       onDismissRequest = { showVoiceDialog = false },
       icon = { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null) },
-      title = { Text("Kokoro-82M Neural Voice") },
+      title = { Text("Select Offline Neural Voice") },
       text = {
         FlowRow(
           horizontalArrangement = Arrangement.spacedBy(8.dp),

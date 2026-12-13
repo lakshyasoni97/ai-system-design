@@ -39,14 +39,15 @@ data class KokoroInstallProgress(
 )
 
 class KokoroModelManager(context: Context) {
-  private val rootDir = File(context.applicationContext.filesDir, "kokoro_models")
-  private val readyMarker = File(rootDir, ".kokoro_v019_ready")
+  private val filesRoot = context.applicationContext.filesDir
+  private val rootDir = File(filesRoot, "kitten_nano_v02")
+  private val readyMarker = File(rootDir, ".kitten_v02_ready")
   private val installMutex = Mutex()
 
   companion object {
     const val MODEL_ARCHIVE_URL =
-      "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2"
-    private const val APPROX_TOTAL_MB = 98.5f
+      "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kitten-nano-en-v0_2-fp16.tar.bz2"
+    private const val APPROX_TOTAL_MB = 25.4f
   }
 
   fun resolveInstalledModel(): KokoroModelPaths? {
@@ -65,7 +66,13 @@ class KokoroModelManager(context: Context) {
       if (!rootDir.exists()) {
         rootDir.mkdirs()
       }
-      val tempArchive = File(rootDir, "kokoro-int8-en-v0_19.tar.bz2.part")
+      val tempArchive = File(rootDir, "kitten-nano-en-v0_2-fp16.tar.bz2.part")
+
+      // Free disk space from older larger Kokoro-82M int8 download if present
+      runCatching {
+        val legacyDir = File(filesRoot, "kokoro_models")
+        if (legacyDir.exists()) legacyDir.deleteRecursively()
+      }
 
       try {
         downloadArchive(tempArchive, onProgress)
@@ -228,6 +235,7 @@ class KokoroModelManager(context: Context) {
       val tokens = File(dir, "tokens.txt")
       val espeak = File(dir, "espeak-ng-data")
       val model = listOf(
+        File(dir, "model.fp16.onnx"),
         File(dir, "model.int8.onnx"),
         File(dir, "model.onnx"),
       ).firstOrNull { it.exists() && it.length() > 1_000_000L }
